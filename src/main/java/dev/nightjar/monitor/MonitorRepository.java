@@ -17,6 +17,8 @@ interface MonitorRepository extends JpaRepository<Monitor, Long> {
 
 	Optional<Monitor> findByIdAndUserId(long id, long userId);
 
+	boolean existsByIdAndUserId(long id, long userId);
+
 	/** Locks the row: the scheduler updates the same one concurrently. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from Monitor m where m.id = :id and m.userId = :userId")

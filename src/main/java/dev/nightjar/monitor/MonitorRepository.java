@@ -1,0 +1,25 @@
+package dev.nightjar.monitor;
+
+import java.util.Optional;
+
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+
+/** Every lookup is scoped to the owner, so other users' monitors look non-existent. */
+interface MonitorRepository extends JpaRepository<Monitor, Long> {
+
+	Page<Monitor> findByUserId(long userId, Pageable pageable);
+
+	Optional<Monitor> findByIdAndUserId(long id, long userId);
+
+	/** Locks the row: the scheduler updates the same one concurrently. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from Monitor m where m.id = :id and m.userId = :userId")
+	Optional<Monitor> findForUpdate(long id, long userId);
+
+}

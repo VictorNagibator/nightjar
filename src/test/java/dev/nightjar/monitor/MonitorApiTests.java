@@ -1,0 +1,157 @@
+package dev.nightjar.monitor;
+
+import dev.nightjar.TestcontainersConfiguration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("dev")
+@Import(TestcontainersConfiguration.class)
+@Transactional
+class MonitorApiTests {
+
+	private static final String MINIMAL = """
+			{"name": "Example", "url": "https://example.com"}""";
+
+	private static final String FULL = """
+			{"name": "Renamed", "url": "https://example.org", "method": "HEAD", "intervalSec": 300,
+			 "timeoutMs": 5000, "expectedStatus": 204, "enabled": false}""";
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Test
+	void createsWithDefaultsAndReadsBack() throws Exception {
+		String location = create();
+
+		mvc.perform(get(location))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.name").value("Example"))
+			.andExpect(jsonPath("$.method").value("GET"))
+			.andExpect(jsonPath("$.intervalSec").value(60))
+			.andExpect(jsonPath("$.timeoutMs").value(10_000))
+			.andExpect(jsonPath("$.expectedStatus").value(200))
+			.andExpect(jsonPath("$.enabled").value(true))
+			.andExpect(jsonPath("$.status").value("PENDING"));
+	}
+
+	@Test
+	void listsNewestFirstInPages() throws Exception {
+		create();
+		String newest = create();
+
+		mvc.perform(get("/api/v1/monitors").param("size", "1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.content.length()").value(1))
+			.andExpect(jsonPath("$.content[0].id").value(idOf(newest)))
+			.andExpect(jsonPath("$.page.totalElements").value(2));
+	}
+
+	@Test
+	void replacesSettings() throws Exception {
+		String location = create();
+
+		mvc.perform(put(location).contentType(MediaType.APPLICATION_JSON).content(FULL)).andExpect(status().isOk());
+
+		mvc.perform(get(location))
+			.andExpect(jsonPath("$.name").value("Renamed"))
+			.andExpect(jsonPath("$.method").value("HEAD"))
+			.andExpect(jsonPath("$.enabled").value(false));
+	}
+
+	@Test
+	void updateRequiresEveryField() throws Exception {
+		mvc.perform(put(create()).contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[*].field").value(hasItem("enabled")));
+	}
+
+	@Test
+	void deletes() throws Exception {
+		String location = create();
+
+		mvc.perform(delete(location)).andExpect(status().isNoContent());
+
+		mvc.perform(get(location)).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void reportsInvalidFieldsAsProblemDetail() throws Exception {
+		mvc.perform(post("/api/v1/monitors").contentType(MediaType.APPLICATION_JSON).content("""
+				{"name": " ", "url": "file:///etc/passwd", "intervalSec": 1}"""))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.errors.length()").value(3))
+			.andExpect(jsonPath("$.errors[*].field").value(hasItem("url")));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{", "{\"name\": \"a\", \"url\": \"https://example.com\", \"method\": \"DELETE\"}" })
+	void rejectsUnreadableBody(String body) throws Exception {
+		mvc.perform(post("/api/v1/monitors").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+	}
+
+	@Test
+	void rejectsOversizedPage() throws Exception {
+		mvc.perform(get("/api/v1/monitors").param("size", "101")).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void hidesMonitorsOfOtherUsers() throws Exception {
+		long otherUser = jdbc.sql("INSERT INTO users (email, password_hash) VALUES ('other@example.com', '!') RETURNING id")
+			.query(Long.class)
+			.single();
+		long id = jdbc.sql("INSERT INTO monitors (user_id, name, url) VALUES (?, 'Secret', 'https://example.com') RETURNING id")
+			.param(otherUser)
+			.query(Long.class)
+			.single();
+		String location = "/api/v1/monitors/" + id;
+
+		mvc.perform(get(location))
+			.andExpect(status().isNotFound())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+		mvc.perform(put(location).contentType(MediaType.APPLICATION_JSON).content(FULL))
+			.andExpect(status().isNotFound());
+		mvc.perform(delete(location)).andExpect(status().isNotFound());
+		mvc.perform(get("/api/v1/monitors")).andExpect(jsonPath("$.page.totalElements").value(0));
+	}
+
+	private String create() throws Exception {
+		return mvc.perform(post("/api/v1/monitors").contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
+			.andExpect(status().isCreated())
+			.andReturn()
+			.getResponse()
+			.getHeader("Location");
+	}
+
+	private static int idOf(String location) {
+		return Integer.parseInt(location.substring(location.lastIndexOf('/') + 1));
+	}
+
+}

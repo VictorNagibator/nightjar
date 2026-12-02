@@ -1,3 +1,5 @@
+name: nightjar
+
 services:
   postgres:
     image: postgres:18-alpine

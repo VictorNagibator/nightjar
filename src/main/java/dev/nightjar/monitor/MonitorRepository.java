@@ -10,7 +10,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
-/** Every lookup is scoped to the owner, so other users' monitors look non-existent. */
+/**
+ * Lookups for requests are scoped to the owner, so other users' monitors look
+ * non-existent.
+ */
 interface MonitorRepository extends JpaRepository<Monitor, Long> {
 
 	Page<Monitor> findByUserId(long userId, Pageable pageable);
@@ -23,5 +26,9 @@ interface MonitorRepository extends JpaRepository<Monitor, Long> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from Monitor m where m.id = :id and m.userId = :userId")
 	Optional<Monitor> findForUpdate(long id, long userId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from Monitor m where m.id = :id")
+	Optional<Monitor> findForUpdate(long id);
 
 }

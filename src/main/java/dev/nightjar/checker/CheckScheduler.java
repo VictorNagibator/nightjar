@@ -26,22 +26,35 @@ class CheckScheduler {
 
 	private final CheckHistory history;
 
+	private final Connectivity connectivity;
+
+	private final boolean enabled;
+
 	private final Semaphore slots;
 
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-	CheckScheduler(Monitors monitors, HttpChecker checker, CheckHistory history, CheckerProperties properties) {
+	CheckScheduler(Monitors monitors, HttpChecker checker, CheckHistory history, Connectivity connectivity,
+			CheckerProperties properties) {
 		this.monitors = monitors;
 		this.checker = checker;
 		this.history = history;
+		this.connectivity = connectivity;
+		this.enabled = properties.enabled();
 		this.slots = new Semaphore(properties.maxConcurrency());
+	}
+
+	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)
+	void pollIfEnabled() {
+		if (enabled) {
+			poll();
+		}
 	}
 
 	/**
 	 * Claims only as many monitors as can start right away. The rest stay due in the
 	 * database, where another instance can take them.
 	 */
-	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)
 	void poll() {
 		int free = slots.drainPermits();
 		int started = 0;
@@ -62,6 +75,12 @@ class CheckScheduler {
 		try {
 			// No transaction during the request: slow sites must not hold connections.
 			CheckResult result = checker.check(target);
+			// Any response proves that our network works.
+			if (!result.success() && result.httpStatus() == null && !connectivity.isOnline()) {
+				log.warn("Discarding failed check of monitor {}: control hosts are unreachable too",
+						target.monitorId());
+				return;
+			}
 			history.record(target, result);
 		}
 		catch (InterruptedException ex) {

@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,10 +21,13 @@ public class Monitors {
 
 	private final Clock clock;
 
-	Monitors(JdbcClient jdbc, MonitorRepository repository, Clock clock) {
+	private final ApplicationEventPublisher events;
+
+	Monitors(JdbcClient jdbc, MonitorRepository repository, Clock clock, ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
 		this.repository = repository;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	/**
@@ -55,25 +59,19 @@ public class Monitors {
 	}
 
 	/**
-	 * Locks the monitor until the surrounding transaction ends.
-	 * @return false if it was deleted, paused or pointed elsewhere since it was claimed,
-	 * in which case the result of the check is meaningless
+	 * Applies the result of a check to the monitor and publishes a {@link MonitorEvent} if
+	 * it went down or recovered. The row stays locked until the transaction ends.
+	 * @return false if the monitor was deleted, paused or pointed elsewhere since it was
+	 * claimed, in which case the result is meaningless
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public boolean lockIfUnchanged(CheckTarget target) {
-		return jdbc.sql("""
-				SELECT id FROM monitors
-				WHERE id = :id AND enabled AND url = :url AND method = :method
-				  AND expected_status = :expectedStatus
-				FOR UPDATE
-				""")
-			.param("id", target.monitorId())
-			.param("url", target.url())
-			.param("method", target.method().name())
-			.param("expectedStatus", target.expectedStatus())
-			.query(Long.class)
-			.optional()
-			.isPresent();
+	public boolean recordOutcome(CheckTarget target, CheckOutcome outcome) {
+		Monitor monitor = repository.findForUpdate(target.monitorId()).orElse(null);
+		if (monitor == null || !monitor.matches(target)) {
+			return false;
+		}
+		monitor.recordCheck(outcome, clock.instant()).ifPresent(events::publishEvent);
+		return true;
 	}
 
 	/** Responds with 404 unless the monitor exists and belongs to the user. */

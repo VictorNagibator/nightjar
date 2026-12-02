@@ -1,5 +1,7 @@
 package dev.nightjar.checker;
 
+import java.util.List;
+
 import jakarta.validation.constraints.Positive;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -9,8 +11,11 @@ import org.springframework.validation.annotation.Validated;
 /**
  * @param enabled whether this instance runs scheduled checks
  * @param maxConcurrency how many checks this instance runs at once
+ * @param controlHosts host:port pairs used to tell an outage of a site from one of our own
+ * network; empty to skip that test
  */
 @Validated
 @ConfigurationProperties("nightjar.checker")
-record CheckerProperties(@DefaultValue("true") boolean enabled, @DefaultValue("100") @Positive int maxConcurrency) {
+record CheckerProperties(@DefaultValue("true") boolean enabled, @DefaultValue("100") @Positive int maxConcurrency,
+		@DefaultValue({ "one.one.one.one:443", "dns.google:443" }) List<String> controlHosts) {
 }

@@ -2,6 +2,7 @@ package dev.nightjar.monitor;
 
 import java.time.Clock;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -15,9 +16,12 @@ class MonitorService {
 
 	private final Clock clock;
 
-	MonitorService(MonitorRepository monitors, Clock clock) {
+	private final ApplicationEventPublisher events;
+
+	MonitorService(MonitorRepository monitors, Clock clock, ApplicationEventPublisher events) {
 		this.monitors = monitors;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	@Transactional
@@ -38,7 +42,7 @@ class MonitorService {
 	@Transactional
 	Monitor update(long userId, long id, MonitorSettings settings) {
 		Monitor monitor = findForUpdate(userId, id);
-		monitor.update(settings, clock.instant());
+		monitor.update(settings, clock.instant()).ifPresent(events::publishEvent);
 		return monitor;
 	}
 

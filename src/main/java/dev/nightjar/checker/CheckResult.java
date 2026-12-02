@@ -17,4 +17,17 @@ record CheckResult(Instant checkedAt, boolean success, Integer httpStatus, Integ
 		return new CheckResult(checkedAt, false, null, null, error);
 	}
 
+	/** Returns null if the check succeeded. */
+	String describeFailure() {
+		return switch (errorType) {
+			case null -> null;
+			case TIMEOUT -> "No response in time";
+			case DNS -> "Host name could not be resolved";
+			case CONNECT -> "Connection failed";
+			case TLS -> "TLS error";
+			case UNEXPECTED_STATUS -> "Unexpected HTTP status " + httpStatus;
+			case OTHER -> "Request failed";
+		};
+	}
+
 }

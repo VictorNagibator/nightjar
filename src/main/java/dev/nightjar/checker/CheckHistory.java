@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import dev.nightjar.monitor.CheckOutcome;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.monitor.Monitors;
 
@@ -24,10 +25,10 @@ class CheckHistory {
 		this.monitors = monitors;
 	}
 
-	/** Stores the result unless the monitor changed while it was being checked. */
+	/** Applies and stores the result unless the monitor changed while it was being checked. */
 	@Transactional
 	public void record(CheckTarget target, CheckResult result) {
-		if (!monitors.lockIfUnchanged(target)) {
+		if (!monitors.recordOutcome(target, new CheckOutcome(result.checkedAt(), result.describeFailure()))) {
 			return;
 		}
 		jdbc.sql("""

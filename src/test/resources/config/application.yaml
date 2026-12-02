@@ -1,4 +1,9 @@
-# Overrides the main application.yaml: tests trigger checks themselves.
+# Overrides the main application.yaml: tests trigger the jobs themselves and neither
+# contact control hosts nor use a real Telegram bot.
 nightjar:
-  checker:
+  scheduling:
     enabled: false
+  checker:
+    control-hosts: []
+  telegram:
+    token: ""

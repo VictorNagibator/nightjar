@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: nightjar
+  # In local development spring-boot-docker-compose supplies the connection;
+  # elsewhere set SPRING_DATASOURCE_URL, _USERNAME and _PASSWORD.
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

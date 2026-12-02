@@ -1,0 +1,4 @@
+# Overrides the main application.yaml: tests trigger checks themselves.
+nightjar:
+  checker:
+    enabled: false

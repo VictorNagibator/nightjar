@@ -22,3 +22,7 @@ management:
     health:
       probes:
         enabled: true
+
+nightjar:
+  telegram:
+    token: ${NIGHTJAR_TELEGRAM_TOKEN:}

@@ -1,3 +1,8 @@
 # There is no authentication yet, so never listen on a public interface.
 server:
   address: 127.0.0.1
+
+# Optional local secrets kept outside the repository, such as NIGHTJAR_TELEGRAM_TOKEN.
+spring:
+  config:
+    import: optional:file:${user.home}/.config/nightjar/env[.properties]

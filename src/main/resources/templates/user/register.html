@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title>Create an account · Nightjar</title>
+</head>
+<body>
+<main class="narrow">
+	<h1>Create an account</h1>
+	<form th:fragment="form" class="card form" hx-post="/register" hx-swap="outerHTML" hx-disabled-elt="find button"
+			th:with="emailError=${errors != null ? errors['email'] : null},
+				passwordError=${errors != null ? errors['password'] : null}">
+		<p class="alert" role="alert" th:if="${alert}" th:text="${alert}">Too many attempts</p>
+		<label>Email
+			<input type="email" name="email" autocomplete="username" required maxlength="254" autofocus
+				th:value="${form != null ? form.email() : ''}" th:attr="aria-invalid=${emailError != null}">
+		</label>
+		<p class="field-error" th:if="${emailError}" th:text="${emailError}">Invalid</p>
+		<label>Password
+			<input type="password" name="password" autocomplete="new-password" required minlength="10"
+				th:attr="aria-invalid=${passwordError != null}">
+			<span class="hint">At least 10 characters</span>
+		</label>
+		<p class="field-error" th:if="${passwordError}" th:text="${passwordError}">Too short</p>
+		<button type="submit" class="primary">Create account</button>
+	</form>
+	<p class="muted">Already registered? <a th:href="@{/login}">Sign in</a></p>
+</main>
+</body>
+</html>

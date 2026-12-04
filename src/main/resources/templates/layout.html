@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="page(title, content)">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<!-- Fragments are swapped in for 4xx too: they carry the form errors. -->
+	<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false,
+		"responseHandling": [{"code": "204", "swap": false}, {"code": "[23]..", "swap": true},
+		{"code": "4..", "swap": true, "error": true}, {"code": "503", "swap": true, "error": true},
+		{"code": "...", "swap": false, "error": true}]}'>
+	<title th:replace="${title}">Nightjar</title>
+	<link rel="icon" th:href="@{/favicon.svg}" type="image/svg+xml">
+	<link rel="stylesheet" th:href="@{/css/app.css}">
+	<script th:src="@{/webjars/htmx.org/dist/htmx.min.js}" defer></script>
+	<script th:src="@{/webjars/chart.js/dist/chart.umd.min.js}" defer></script>
+	<script th:src="@{/js/app.js}" defer></script>
+</head>
+<body>
+	<header class="topbar">
+		<a class="brand" th:href="@{/}"><img th:src="@{/favicon.svg}" alt="" width="22" height="22">Nightjar</a>
+		<nav th:if="${userEmail}" class="nav">
+			<a th:href="@{/}">Monitors</a>
+			<a th:href="@{/settings}">Alerts</a>
+		</nav>
+		<div th:if="${userEmail}" class="account">
+			<span class="muted" th:text="${userEmail}">me@example.com</span>
+			<button type="button" class="link" hx-post="/api/v1/auth/logout">Sign out</button>
+		</div>
+	</header>
+	<main th:replace="${content}"></main>
+	<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

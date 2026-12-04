@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title>Error · Nightjar</title>
+</head>
+<body>
+<!--/* Shown in place of a fragment that htmx could not load. */-->
+<p th:fragment="message" class="alert" role="alert"
+	th:text="${status == 404 ? 'Not found.' : 'This part could not be loaded.'}">Not found.</p>
+<main class="narrow">
+	<h1 th:text="${status == 404 ? 'Not found' : 'Something went wrong'}">Not found</h1>
+	<p class="muted" th:text="${status == 404 ? 'This page does not exist, or it belongs to someone else.'
+		: 'The request could not be completed. Please try again.'}">Details</p>
+	<p><a th:href="@{/}">Back to monitors</a></p>
+</main>
+</body>
+</html>

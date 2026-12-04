@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -12,9 +13,13 @@ import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.ErrorResponseException;
 
 /**
  * Counts registration attempts per client address in PostgreSQL, so that every instance
@@ -37,11 +42,28 @@ class RegistrationThrottle {
 	}
 
 	/**
+	 * Counts the attempt and refuses it if the address is over the limit.
+	 * @throws ErrorResponseException with status 429 and {@code Retry-After}
+	 */
+	void check(HttpServletRequest request) {
+		recordAttempt(request).ifPresent((blockedUntil) -> {
+			// Rounded up, so that a client that waits as told is let in.
+			long seconds = Math.max(1, Duration.between(clock.instant(), blockedUntil).toSeconds() + 1);
+			var ex = new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS,
+					ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+							"Too many registrations from this address; try again in %d seconds".formatted(seconds)),
+					null);
+			ex.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
+			throw ex;
+		});
+	}
+
+	/**
 	 * Counts the attempt and checks it against the limit in one statement, so that
 	 * concurrent attempts cannot overshoot it.
 	 * @return when registrations become possible again, or empty if this one may proceed
 	 */
-	Optional<Instant> recordAttempt(HttpServletRequest request) {
+	private Optional<Instant> recordAttempt(HttpServletRequest request) {
 		Instant now = clock.instant();
 		Window window = jdbc.sql("""
 				INSERT INTO registration_attempts (key_hash, attempts, window_start) VALUES (:key, 1, :now)

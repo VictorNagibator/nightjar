@@ -1,6 +1,7 @@
 package dev.nightjar.monitor;
 
 import dev.nightjar.TestcontainersConfiguration;
+import dev.nightjar.user.WithUser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -11,11 +12,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
+@WithUser
 @Import(TestcontainersConfiguration.class)
 @Transactional
 class MonitorApiTests {
@@ -75,7 +76,7 @@ class MonitorApiTests {
 	void replacesSettings() throws Exception {
 		String location = create();
 
-		mvc.perform(put(location).contentType(MediaType.APPLICATION_JSON).content(FULL)).andExpect(status().isOk());
+		mvc.perform(put(location).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(FULL)).andExpect(status().isOk());
 
 		mvc.perform(get(location))
 			.andExpect(jsonPath("$.name").value("Renamed"))
@@ -85,7 +86,7 @@ class MonitorApiTests {
 
 	@Test
 	void updateRequiresEveryField() throws Exception {
-		mvc.perform(put(create()).contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
+		mvc.perform(put(create()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors[*].field").value(hasItem("enabled")));
 	}
@@ -94,14 +95,14 @@ class MonitorApiTests {
 	void deletes() throws Exception {
 		String location = create();
 
-		mvc.perform(delete(location)).andExpect(status().isNoContent());
+		mvc.perform(delete(location).with(csrf())).andExpect(status().isNoContent());
 
 		mvc.perform(get(location)).andExpect(status().isNotFound());
 	}
 
 	@Test
 	void reportsInvalidFieldsAsProblemDetail() throws Exception {
-		mvc.perform(post("/api/v1/monitors").contentType(MediaType.APPLICATION_JSON).content("""
+		mvc.perform(post("/api/v1/monitors").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
 				{"name": " ", "url": "file:///etc/passwd", "intervalSec": 1}"""))
 			.andExpect(status().isBadRequest())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -112,7 +113,7 @@ class MonitorApiTests {
 	@ParameterizedTest
 	@ValueSource(strings = { "{", "{\"name\": \"a\", \"url\": \"https://example.com\", \"method\": \"DELETE\"}" })
 	void rejectsUnreadableBody(String body) throws Exception {
-		mvc.perform(post("/api/v1/monitors").contentType(MediaType.APPLICATION_JSON).content(body))
+		mvc.perform(post("/api/v1/monitors").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isBadRequest())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 	}
@@ -136,14 +137,14 @@ class MonitorApiTests {
 		mvc.perform(get(location))
 			.andExpect(status().isNotFound())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
-		mvc.perform(put(location).contentType(MediaType.APPLICATION_JSON).content(FULL))
+		mvc.perform(put(location).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(FULL))
 			.andExpect(status().isNotFound());
-		mvc.perform(delete(location)).andExpect(status().isNotFound());
+		mvc.perform(delete(location).with(csrf())).andExpect(status().isNotFound());
 		mvc.perform(get("/api/v1/monitors")).andExpect(jsonPath("$.page.totalElements").value(0));
 	}
 
 	private String create() throws Exception {
-		return mvc.perform(post("/api/v1/monitors").contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
+		return mvc.perform(post("/api/v1/monitors").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
 			.andExpect(status().isCreated())
 			.andReturn()
 			.getResponse()

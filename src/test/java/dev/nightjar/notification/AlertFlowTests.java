@@ -10,6 +10,7 @@ import dev.nightjar.monitor.CheckOutcome;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
+import dev.nightjar.user.WithUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,13 +21,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -36,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** From check outcomes through incidents to Telegram messages, with real commits. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
+@WithUser
 @Import(TestcontainersConfiguration.class)
 class AlertFlowTests {
 
@@ -89,10 +90,11 @@ class AlertFlowTests {
 		target = new CheckTarget(id, "https://example.com", CheckMethod.GET, 10_000, 200);
 	}
 
+	/** Runs after the test's security context is cleared, so it cannot ask for the current user. */
 	@AfterEach
 	void cleanUp() {
 		jdbc.sql("DELETE FROM monitors").update();
-		links.unlinkUser(currentUser.id());
+		jdbc.sql("DELETE FROM telegram_links").update();
 	}
 
 	@Test
@@ -123,7 +125,7 @@ class AlertFlowTests {
 		goDown();
 		sender.sendDue();
 
-		mvc.perform(put("/api/v1/monitors/{id}", target.monitorId()).contentType(MediaType.APPLICATION_JSON).content("""
+		mvc.perform(put("/api/v1/monitors/{id}", target.monitorId()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
 				{"name": "Shop", "url": "https://example.com", "method": "GET", "intervalSec": 60,
 				 "timeoutMs": 10000, "expectedStatus": 200, "enabled": false}""")).andExpect(status().isOk());
 		sender.sendDue();
@@ -201,7 +203,7 @@ class AlertFlowTests {
 	@Test
 	void linksChatThroughInvitationExactlyOnce() throws Exception {
 		links.unlinkUser(currentUser.id());
-		String response = mvc.perform(post("/api/v1/telegram/link"))
+		String response = mvc.perform(post("/api/v1/telegram/link").with(csrf()))
 			.andExpect(status().isOk())
 			.andReturn()
 			.getResponse()

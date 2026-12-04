@@ -2,11 +2,11 @@
 
 Uptime monitoring for websites and APIs, named after a bird that is awake while
 everyone else sleeps. Work in progress: monitors are managed through a REST API
-and checked on schedule; outages become incidents and Telegram alerts. Authentication
-and protection against SSRF are next.
+and checked on schedule; outages become incidents and Telegram alerts. Each user signs
+in and sees only their own monitors. Protection against SSRF is next.
 
-**Stack:** Java 25, Spring Boot 4.1, PostgreSQL 18, Flyway, Spring Modulith (module
-boundary tests), Testcontainers.
+**Stack:** Java 25, Spring Boot 4.1, Spring Security, PostgreSQL 18, Flyway,
+Spring Modulith (module boundary tests), Testcontainers.
 
 ## Development
 
@@ -19,14 +19,18 @@ Requires JDK 25 and Docker.
 
 Health check: http://localhost:8080/actuator/health
 
-There is no authentication yet. The API therefore works only in the `dev` profile,
-which listens on localhost and acts as a single local user. `spring-boot:run`
-enables it; without it the application refuses to start.
+`spring-boot:run` enables the `dev` profile: it listens only on localhost and sends
+the session cookie over plain HTTP. Elsewhere the cookie is marked `Secure`, so the
+application must be served over HTTPS.
 
 ## API
 
 | Method and path | Action |
 |---|---|
+| `POST /api/v1/auth/register` | Create an account: `email`, `password` (10 characters to 72 bytes) |
+| `POST /api/v1/auth/login` | Sign in with form fields `email` and `password` |
+| `POST /api/v1/auth/logout` | Sign out |
+| `GET /api/v1/auth/me` | The signed-in user |
 | `POST /api/v1/monitors` | Create; only `name` and `url` are required |
 | `GET /api/v1/monitors?page=0&size=20` | List, newest first |
 | `GET /api/v1/monitors/{id}` | Read |
@@ -40,8 +44,30 @@ enables it; without it the application refuses to start.
 
 Errors are returned as problem details (RFC 9457).
 
+## Authentication
+
+- Sessions, not tokens: the server keeps the session and the client holds only a
+  cookie, `HttpOnly` and `SameSite=Lax`. The session id changes on login.
+- Every response without an `XSRF-TOKEN` cookie sets one. Unsafe requests must send
+  its value in the `X-XSRF-TOKEN` header. The token changes on login.
+- Passwords are hashed with BCrypt. A wrong password and an unknown email get the same
+  answer, which takes about as long.
+
+With curl, keep the cookies in a jar and copy the token into the header:
+
 ```sh
-curl -H 'Content-Type: application/json' \
+jar=$(mktemp)
+xsrf() { awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar"; }
+curl -s -c "$jar" -o /dev/null http://localhost:8080/actuator/health
+
+curl -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: application/json' \
+  -d '{"email": "me@example.com", "password": "a long passphrase"}' \
+  http://localhost:8080/api/v1/auth/register
+curl -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" \
+  -d email=me@example.com -d 'password=a long passphrase' \
+  http://localhost:8080/api/v1/auth/login
+
+curl -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: application/json' \
   -d '{"name": "Example", "url": "https://example.com"}' \
   http://localhost:8080/api/v1/monitors
 ```

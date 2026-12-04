@@ -14,6 +14,7 @@ import dev.nightjar.TestcontainersConfiguration;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
+import dev.nightjar.user.WithUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Commits for real, because locks and background threads are what is being tested. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
+@WithUser
 @Import(TestcontainersConfiguration.class)
 class CheckerIntegrationTests {
 

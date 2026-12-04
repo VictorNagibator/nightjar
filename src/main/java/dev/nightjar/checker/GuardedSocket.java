@@ -1,22 +1,31 @@
 package dev.nightjar.checker;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketAddress;
 import java.net.UnknownHostException;
 
 /**
- * A socket that connects only to addresses its policy permits. The check happens on the
- * address actually being connected to, after any DNS lookup, so it covers IP literals,
- * every redirect and DNS rebinding alike.
+ * A socket that connects only to addresses its policy permits, and only while the
+ * address has a free slot in the limiter. The check happens on the address actually
+ * being connected to, after any DNS lookup, so it covers IP literals, every redirect and
+ * DNS rebinding alike.
  */
 final class GuardedSocket extends Socket {
 
 	private final AddressPolicy policy;
 
-	GuardedSocket(AddressPolicy policy) {
+	private final ConnectionLimiter limiter;
+
+	/** Guarded by this: the address whose slot this socket holds, if any. */
+	private InetAddress slot;
+
+	GuardedSocket(AddressPolicy policy, ConnectionLimiter limiter) {
 		this.policy = policy;
+		this.limiter = limiter;
 	}
 
 	/** {@link Socket#connect(SocketAddress)} delegates here as well. */
@@ -29,10 +38,58 @@ final class GuardedSocket extends Socket {
 			// Socket would resolve it itself, out of the policy's sight.
 			throw new UnknownHostException(target.getHostString() + ": not resolved");
 		}
-		if (!policy.permits(target.getAddress())) {
-			throw new ForbiddenAddressException(target.getAddress());
+		InetAddress address = target.getAddress();
+		if (!policy.permits(address)) {
+			throw new ForbiddenAddressException(address);
 		}
-		super.connect(endpoint, timeout);
+		acquireSlot(address);
+		try {
+			super.connect(endpoint, timeout);
+		}
+		catch (IOException | RuntimeException ex) {
+			releaseSlot();
+			throw ex;
+		}
+	}
+
+	@Override
+	public void close() throws IOException {
+		try {
+			super.close();
+		}
+		finally {
+			releaseSlot();
+		}
+	}
+
+	private void acquireSlot(InetAddress address) throws InterruptedIOException {
+		synchronized (this) {
+			if (slot != null) {
+				throw new IllegalStateException("Already connected");
+			}
+		}
+		try {
+			limiter.acquire(address);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new InterruptedIOException("Interrupted while waiting for a connection slot");
+		}
+		synchronized (this) {
+			slot = address;
+		}
+	}
+
+	/** Idempotent: close may be called more than once, also after a failed connect. */
+	private void releaseSlot() {
+		InetAddress released;
+		synchronized (this) {
+			released = slot;
+			slot = null;
+		}
+		if (released != null) {
+			limiter.release(released);
+		}
 	}
 
 }

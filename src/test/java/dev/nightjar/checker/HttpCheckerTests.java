@@ -10,6 +10,8 @@ import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
 class HttpCheckerTests {
@@ -56,9 +59,14 @@ class HttpCheckerTests {
 		}
 	};
 
-	private final HttpChecker checker = new HttpChecker(resolver, LOOPBACK_ALLOWED, 4, Clock.systemUTC());
+	/** One connection per address: a slot that is not released would stall the next check. */
+	private final HttpChecker checker = new HttpChecker(resolver, LOOPBACK_ALLOWED, 4, 1, Clock.systemUTC());
 
 	private final AtomicInteger requests = new AtomicInteger();
+
+	private final AtomicInteger concurrent = new AtomicInteger();
+
+	private final AtomicInteger maxConcurrent = new AtomicInteger();
 
 	private HttpServer server;
 
@@ -70,12 +78,23 @@ class HttpCheckerTests {
 		respond("/moved", 302, "/ok");
 		respond("/loop", 302, "/loop");
 		respond("/to-metadata", 302, "http://169.254.169.254/latest/meta-data/");
+		server.createContext("/slow", exchange -> {
+			int inside = concurrent.incrementAndGet();
+			maxConcurrent.accumulateAndGet(inside, Math::max);
+			sleep(300);
+			concurrent.decrementAndGet();
+			exchange.sendResponseHeaders(200, -1);
+			exchange.close();
+		});
+		// One thread per request, so that the server itself does not serialize them.
+		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
 		server.start();
 	}
 
 	@AfterEach
 	void stop() throws IOException {
 		testFinished.countDown();
+		await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(checker.openConnections()).isZero());
 		checker.close();
 		server.stop(0);
 	}
@@ -112,7 +131,7 @@ class HttpCheckerTests {
 
 	@Test
 	void refusesLoopbackUnlessAllowed() throws Exception {
-		try (HttpChecker strict = new HttpChecker(resolver, new AddressPolicy(List.of()), 4, Clock.systemUTC())) {
+		try (HttpChecker strict = new HttpChecker(resolver, new AddressPolicy(List.of()), 4, 1, Clock.systemUTC())) {
 			String url = "http://site.test:" + server.getAddress().getPort() + "/ok";
 
 			CheckResult result = strict.check(new CheckTarget(1, url, CheckMethod.GET, 5_000, 200));
@@ -132,6 +151,16 @@ class HttpCheckerTests {
 	@Test
 	void refusesRedirectToForbiddenAddress() throws Exception {
 		assertThat(check("/to-metadata", 200).errorType()).isEqualTo(CheckError.FORBIDDEN_ADDRESS);
+	}
+
+	@Test
+	void limitsConnectionsPerAddress() throws Exception {
+		Future<CheckResult> first = Executors.newVirtualThreadPerTaskExecutor().submit(() -> check("/slow", 200));
+		CheckResult second = check("/slow", 200);
+
+		assertThat(first.get().success()).isTrue();
+		assertThat(second.success()).isTrue();
+		assertThat(maxConcurrent).hasValue(1);
 	}
 
 	@Test
@@ -223,6 +252,15 @@ class HttpCheckerTests {
 			}
 		});
 		return serverSocket;
+	}
+
+	private static void sleep(long millis) {
+		try {
+			Thread.sleep(millis);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	/** Like a native lookup, ignores interruption. */

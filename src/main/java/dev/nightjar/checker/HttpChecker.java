@@ -53,13 +53,17 @@ class HttpChecker implements AutoCloseable {
 
 	private final ExecutorService exchanges = Executors.newVirtualThreadPerTaskExecutor();
 
-	HttpChecker(DnsResolver dnsResolver, AddressPolicy addressPolicy, int maxConcurrency, Clock clock) {
+	private final ConnectionLimiter connectionLimiter;
+
+	HttpChecker(DnsResolver dnsResolver, AddressPolicy addressPolicy, int maxConcurrency,
+			int maxConnectionsPerAddress, Clock clock) {
 		this.clock = clock;
+		this.connectionLimiter = new ConnectionLimiter(maxConnectionsPerAddress);
 		this.dnsResolver = new OffloadingDnsResolver(dnsResolver, maxConcurrency);
 		// Twice the concurrency, as a cancelled exchange may return its connection late.
 		int connections = 2 * maxConcurrency;
 		this.client = HttpClients.custom()
-			.setConnectionManager(guardedConnectionManager(addressPolicy)
+			.setConnectionManager(guardedConnectionManager(addressPolicy, this.connectionLimiter)
 				.setDnsResolver(this.dnsResolver)
 				.setMaxConnTotal(connections)
 				.setMaxConnPerRoute(connections)
@@ -79,7 +83,8 @@ class HttpChecker implements AutoCloseable {
 	}
 
 	/** Opens every connection through a {@link GuardedSocket}. */
-	private static PoolingHttpClientConnectionManagerBuilder guardedConnectionManager(AddressPolicy policy) {
+	private static PoolingHttpClientConnectionManagerBuilder guardedConnectionManager(AddressPolicy policy,
+			ConnectionLimiter limiter) {
 		return new PoolingHttpClientConnectionManagerBuilder() {
 
 			@Override
@@ -90,7 +95,7 @@ class HttpChecker implements AutoCloseable {
 					if (proxy != null && proxy.type() != Proxy.Type.DIRECT) {
 						throw new IOException("Proxies are not supported");
 					}
-					return new GuardedSocket(policy);
+					return new GuardedSocket(policy, limiter);
 				}, schemePortResolver, dnsResolver,
 						RegistryBuilder.<TlsSocketStrategy>create()
 							.register(URIScheme.HTTPS.id, tlsSocketStrategy)
@@ -98,6 +103,11 @@ class HttpChecker implements AutoCloseable {
 			}
 
 		};
+	}
+
+	/** Connections currently open, for tests that look for leaked slots. */
+	int openConnections() {
+		return connectionLimiter.openConnections();
 	}
 
 	CheckResult check(CheckTarget target) throws InterruptedException {

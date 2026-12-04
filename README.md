@@ -111,6 +111,12 @@ A self-hosted instance may need to watch its own intranet: list the networks in
 - A user may have up to 50 monitors (`nightjar.monitors.max-per-user`). With the
   minimum interval of a minute, this also bounds how many requests one account can
   make the checker send.
+- An instance opens at most 10 connections to one IP address at a time
+  (`nightjar.checker.max-connections-per-address`), so many monitors cannot become
+  a flood against one server. It counts addresses, not host names, which wildcard DNS
+  makes free to multiply. Further checks wait, and the wait counts towards their
+  timeout: a server that many monitors watch and that answers slowly may be reported
+  as timing out.
 
 ## Outages and alerts
 

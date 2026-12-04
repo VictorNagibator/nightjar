@@ -15,7 +15,7 @@ class CheckerConfiguration {
 	@Bean
 	HttpChecker httpChecker(CheckerProperties properties, Clock clock) {
 		return new HttpChecker(SystemDefaultDnsResolver.INSTANCE, new AddressPolicy(properties.allowedNetworks()),
-				properties.maxConcurrency(), clock);
+				properties.maxConcurrency(), properties.maxConnectionsPerAddress(), clock);
 	}
 
 	@Bean

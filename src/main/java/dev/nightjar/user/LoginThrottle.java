@@ -1,7 +1,5 @@
 package dev.nightjar.user;
 
-import java.net.Inet6Address;
-import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -10,8 +8,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -102,32 +98,13 @@ class LoginThrottle {
 
 	private List<Key> keys(HttpServletRequest request) {
 		return List.of(emailKey(request),
-				new Key(hash("address:" + clientNetwork(request)), properties.maxFailuresPerAddress()));
+				new Key(hash("address:" + ClientNetwork.of(request)), properties.maxFailuresPerAddress()));
 	}
 
 	private Key emailKey(HttpServletRequest request) {
 		String email = request.getParameter(EMAIL_PARAMETER);
 		String normalized = (email != null) ? email.strip().toLowerCase(Locale.ROOT) : "";
 		return new Key(hash("email:" + normalized), properties.maxFailuresPerEmail());
-	}
-
-	/**
-	 * The client's IPv4 address, or its IPv6 /64 network: one client usually has a whole
-	 * one and could otherwise change address with every attempt.
-	 */
-	static String clientNetwork(HttpServletRequest request) {
-		String remote = request.getRemoteAddr();
-		InetAddress address;
-		try {
-			address = InetAddress.ofLiteral(remote);
-		}
-		catch (IllegalArgumentException ex) {
-			return remote;
-		}
-		if (address instanceof Inet6Address) {
-			return HexFormat.of().formatHex(Arrays.copyOf(address.getAddress(), 8)) + "/64";
-		}
-		return address.getHostAddress();
 	}
 
 	private static OffsetDateTime utc(Instant instant) {

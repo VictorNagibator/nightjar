@@ -6,7 +6,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class LoginThrottleTests {
+class ClientNetworkTests {
 
 	@Test
 	void countsIpv4AddressesOneByOne() {
@@ -22,7 +22,7 @@ class LoginThrottleTests {
 	private static String network(String remoteAddress) {
 		var request = new MockHttpServletRequest();
 		request.setRemoteAddr(remoteAddress);
-		return LoginThrottle.clientNetwork(request);
+		return ClientNetwork.of(request);
 	}
 
 }

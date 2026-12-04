@@ -123,6 +123,10 @@ A self-hosted instance may need to watch its own intranet: list the networks in
   in PostgreSQL, shared by every instance, and only as hashes. Behind a reverse proxy,
   set `server.forward-headers-strategy` so that the client's address is seen rather
   than the proxy's.
+- Registrations: 5 attempts per client address an hour (`nightjar.registration.*`),
+  counted the same way and answered with 429 and `Retry-After` beyond that. Every
+  valid attempt counts, including one with a taken email, since its answer reveals that
+  the account exists.
 
 ## Outages and alerts
 

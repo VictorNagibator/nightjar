@@ -48,6 +48,9 @@ class AccountApiTests {
 	@Autowired
 	LoginThrottle throttle;
 
+	@Autowired
+	RegistrationThrottle registrationThrottle;
+
 	private Cookie xsrf;
 
 	@BeforeEach
@@ -197,6 +200,43 @@ class AccountApiTests {
 	}
 
 	@Test
+	void limitsRegistrationsPerClientAddress() throws Exception {
+		for (int i = 0; i < 4; i++) {
+			register("user" + i + "@example.com", PASSWORD, "2001:db8:1:2::" + i).andExpect(status().isCreated());
+		}
+		// A taken email counts as well: answers to such attempts reveal who has an account.
+		register("user0@example.com", PASSWORD, "2001:db8:1:2::ff").andExpect(status().isConflict());
+
+		register("another@example.com", PASSWORD, "2001:db8:1:2::1").andExpect(status().isTooManyRequests())
+			.andExpect(header().string("Retry-After", matchesPattern("\\d+")))
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+		register("another@example.com", PASSWORD, "2001:db8:1:3::1").andExpect(status().isCreated());
+	}
+
+	@Test
+	void doesNotCountInvalidRegistrations() throws Exception {
+		for (int i = 0; i < 10; i++) {
+			register("not an email", PASSWORD, "203.0.113.7").andExpect(status().isBadRequest());
+		}
+
+		register(EMAIL, PASSWORD, "203.0.113.7").andExpect(status().isCreated());
+	}
+
+	@Test
+	void allowsRegistrationAgainOnceTheWindowHasPassed() throws Exception {
+		for (int i = 0; i < 5; i++) {
+			register("user" + i + "@example.com", PASSWORD, "203.0.113.7");
+		}
+		register(EMAIL, PASSWORD, "203.0.113.7").andExpect(status().isTooManyRequests());
+
+		jdbc.sql("UPDATE registration_attempts SET window_start = window_start - interval '1 hour'").update();
+
+		register(EMAIL, PASSWORD, "203.0.113.7").andExpect(status().isCreated());
+		registrationThrottle.deleteExpired();
+		assertThat(jdbc.sql("SELECT attempts FROM registration_attempts").query(Integer.class).single()).isOne();
+	}
+
+	@Test
 	void requiresAuthentication() throws Exception {
 		mvc.perform(get("/api/v1/monitors"))
 			.andExpect(status().isUnauthorized())
@@ -217,7 +257,14 @@ class AccountApiTests {
 	}
 
 	private ResultActions register(String email, String password) throws Exception {
-		return mvc.perform(post("/api/v1/auth/register").cookie(xsrf)
+		return register(email, password, "127.0.0.1");
+	}
+
+	private ResultActions register(String email, String password, String clientAddress) throws Exception {
+		return mvc.perform(post("/api/v1/auth/register").with((request) -> {
+			request.setRemoteAddr(clientAddress);
+			return request;
+		}).cookie(xsrf)
 			.header("X-XSRF-TOKEN", xsrf.getValue())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(body(email, password)));

@@ -24,7 +24,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * {@code XSRF-TOKEN} cookie in the {@code X-XSRF-TOKEN} header.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(LoginProperties.class)
+@EnableConfigurationProperties({ LoginProperties.class, RegistrationProperties.class })
 class SecurityConfiguration {
 
 	private static final String LOGIN_URL = "/api/v1/auth/login";

@@ -6,6 +6,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  # Sessions live in PostgreSQL, shared by all instances; Flyway creates the tables.
+  session:
+    jdbc:
+      initialize-schema: never
   jpa:
     open-in-view: false
     hibernate:

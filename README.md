@@ -46,8 +46,9 @@ Errors are returned as problem details (RFC 9457).
 
 ## Authentication
 
-- Sessions, not tokens: the server keeps the session and the client holds only a
-  cookie, `HttpOnly` and `SameSite=Lax`. The session id changes on login.
+- Sessions, not tokens: the client holds only the `SESSION` cookie, `HttpOnly` and
+  `SameSite=Lax`. Sessions are kept in PostgreSQL, so they survive restarts and every
+  instance sees them. The session id changes on login.
 - Every response without an `XSRF-TOKEN` cookie sets one. Unsafe requests must send
   its value in the `X-XSRF-TOKEN` header. The token changes on login.
 - Passwords are hashed with BCrypt. A wrong password and an unknown email get the same

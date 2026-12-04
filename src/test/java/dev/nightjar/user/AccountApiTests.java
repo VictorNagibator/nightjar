@@ -12,7 +12,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -53,35 +52,49 @@ class AccountApiTests {
 		register(EMAIL, PASSWORD).andExpect(status().isCreated()).andExpect(jsonPath("$.email").value(EMAIL));
 
 		MvcResult login = login("alice@example.com", PASSWORD).andExpect(status().isNoContent()).andReturn();
-		var session = (MockHttpSession) login.getRequest().getSession(false);
-		Cookie rotated = lastXsrfCookie(login);
+		Cookie session = lastCookie(login, "SESSION");
+		Cookie rotated = lastCookie(login, "XSRF-TOKEN");
 		assertThat(rotated.getValue()).isNotEqualTo(xsrf.getValue());
 
-		mvc.perform(get("/api/v1/auth/me").session(session))
+		mvc.perform(get("/api/v1/auth/me").cookie(session))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.email").value(EMAIL));
-		mvc.perform(get("/api/v1/monitors").session(session)).andExpect(status().isOk());
+		mvc.perform(get("/api/v1/monitors").cookie(session)).andExpect(status().isOk());
 
-		mvc.perform(post("/api/v1/auth/logout").session(session).cookie(rotated)
-			.header("X-XSRF-TOKEN", rotated.getValue())).andExpect(status().isNoContent());
-		mvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/v1/auth/logout").cookie(session, rotated).header("X-XSRF-TOKEN", rotated.getValue()))
+			.andExpect(status().isNoContent());
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isUnauthorized());
 	}
 
+	/** A session that exists before login, perhaps planted by an attacker, is not kept. */
 	@Test
 	void changesSessionIdOnLogin() throws Exception {
 		register(EMAIL, PASSWORD);
-		var session = new MockHttpSession();
-		String before = session.getId();
+		MvcResult first = login(EMAIL, PASSWORD).andReturn();
+		Cookie session = lastCookie(first, "SESSION");
+		Cookie token = lastCookie(first, "XSRF-TOKEN");
 
-		mvc.perform(post("/api/v1/auth/login").session(session).with((request) -> {
-			// As if the browser sent the session cookie, perhaps planted by an attacker.
-			request.setRequestedSessionId(before);
-			request.setRequestedSessionIdValid(true);
-			return request;
-		}).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()).param("email", EMAIL).param("password", PASSWORD))
-			.andExpect(status().isNoContent());
+		MvcResult second = mvc
+			.perform(post("/api/v1/auth/login").cookie(session, token)
+				.header("X-XSRF-TOKEN", token.getValue())
+				.param("email", EMAIL)
+				.param("password", PASSWORD))
+			.andExpect(status().isNoContent())
+			.andReturn();
+		Cookie renewed = lastCookie(second, "SESSION");
 
-		assertThat(session.getId()).isNotEqualTo(before);
+		assertThat(renewed.getValue()).isNotEqualTo(session.getValue());
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/v1/auth/me").cookie(renewed)).andExpect(status().isOk());
+	}
+
+	/** The session table stores the email as the principal name. */
+	@Test
+	void signsInWithLongEmail() throws Exception {
+		String email = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + ".com";
+		register(email, PASSWORD).andExpect(status().isCreated());
+
+		login(email, PASSWORD).andExpect(status().isNoContent());
 	}
 
 	@Test
@@ -147,10 +160,10 @@ class AccountApiTests {
 			.param("password", password));
 	}
 
-	/** The old token is cleared first and the new one set after it, as a browser applies them. */
-	private static Cookie lastXsrfCookie(MvcResult result) {
+	/** A cookie may be cleared and then set again: the last one wins, as in a browser. */
+	private static Cookie lastCookie(MvcResult result, String name) {
 		return Arrays.stream(result.getResponse().getCookies())
-			.filter((cookie) -> cookie.getName().equals("XSRF-TOKEN"))
+			.filter((cookie) -> cookie.getName().equals(name))
 			.reduce((first, second) -> second)
 			.orElseThrow();
 	}

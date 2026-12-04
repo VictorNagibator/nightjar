@@ -1,13 +1,14 @@
 # Nightjar
 
 Uptime monitoring for websites and APIs, named after a bird that is awake while
-everyone else sleeps. Work in progress: monitors are managed through a REST API
-and checked on schedule; outages become incidents and Telegram alerts. Each user signs
+everyone else sleeps. Work in progress: monitors are managed in the browser or through
+a REST API and checked on schedule; outages become incidents and Telegram alerts. Each user signs
 in and sees only their own monitors; checks cannot be turned against our own network,
 and limits keep one account from overloading anyone.
 
 **Stack:** Java 25, Spring Boot 4.1, Spring Security, PostgreSQL 18, Flyway,
-Spring Modulith (module boundary tests), Testcontainers.
+Spring Modulith (module boundary tests), Testcontainers; Thymeleaf, htmx and Chart.js
+for the pages.
 
 ## Development
 
@@ -18,11 +19,26 @@ Requires JDK 25 and Docker.
 ./mvnw verify            # tests run against PostgreSQL in Testcontainers
 ```
 
-Health check: http://localhost:8080/actuator/health
+Open http://localhost:8080 and create an account. Health check:
+http://localhost:8080/actuator/health
 
 `spring-boot:run` enables the `dev` profile: it listens only on localhost and sends
 the session cookie over plain HTTP. Elsewhere the cookie is marked `Secure`, so the
 application must be served over HTTPS.
+
+## Pages
+
+- Rendered on the server with Thymeleaf; htmx loads fragments and submits forms, and
+  Chart.js draws response times. The scripts come from WebJars, not from a CDN.
+- Each module renders its own pages and fragments: the page of a monitor (module
+  `monitor`) loads statistics from `stats`, incidents from `incident` and checks from
+  `checker` by URL, so no module needs another's internals.
+- The Content Security Policy allows no inline scripts or styles, and htmx is set not
+  to evaluate scripts or expressions in the markup it loads.
+- Times are sent in UTC and shown in the viewer's time zone. Daily statistics are
+  grouped by days in UTC.
+- Charts follow a validated colour palette, light and dark. Statuses always have a word
+  and a shape, not only a colour, and every chart has a table of the same values.
 
 ## API
 

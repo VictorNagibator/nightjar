@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title th:text="|${monitor.name()} · Nightjar|">Monitor · Nightjar</title>
+</head>
+<body>
+<main th:with="base=|/monitors/${monitor.id()}|">
+	<p><a th:href="@{/}">← All monitors</a></p>
+
+	<div class="row spread page-head">
+		<div>
+			<h1 th:text="${monitor.name()}">Shop</h1>
+			<div class="url"><span th:text="${monitor.method()}">GET</span> <span th:text="${monitor.url()}">url</span>
+				· every <span th:text="${monitor.interval()}">1 min</span></div>
+		</div>
+		<div class="row">
+			<span class="status" th:classappend="${monitor.statusClass()}" th:text="${monitor.statusLabel()}">Up</span>
+			<button type="button" th:if="${monitor.enabled()}" th:attr="hx-post=|${base}/pause|">Pause</button>
+			<button type="button" th:unless="${monitor.enabled()}" class="primary"
+				th:attr="hx-post=|${base}/resume|">Resume</button>
+			<button type="button" class="danger" th:attr="hx-delete=${base}"
+				hx-confirm="Delete this monitor and all its history?">Delete</button>
+		</div>
+	</div>
+
+	<!-- Each part comes from the module that owns its data. -->
+	<div hx-trigger="load" hx-swap="outerHTML" th:attr="hx-get=|${base}/stats-panel|">
+		<p class="muted">Loading statistics…</p>
+	</div>
+
+	<section class="card">
+		<h2>Incidents</h2>
+		<div hx-trigger="load, every 60s" th:attr="hx-get=|${base}/incidents-panel|">
+			<p class="muted">Loading…</p>
+		</div>
+	</section>
+
+	<section class="card">
+		<h2>Recent checks</h2>
+		<div hx-trigger="load, every 60s" th:attr="hx-get=|${base}/checks-panel|">
+			<p class="muted">Loading…</p>
+		</div>
+	</section>
+
+	<section class="card">
+		<h2>Settings</h2>
+		<p class="muted">Changing the address, method or expected status starts the history of the monitor over.</p>
+		<form th:fragment="settings-form" class="form" hx-swap="outerHTML" hx-disabled-elt="find button"
+				th:attr="hx-post=|/monitors/${monitor.id()}|"
+				th:with="values=${form != null ? form : monitor},
+					nameError=${errors != null ? errors['name'] : null},
+					urlError=${errors != null ? errors['url'] : null}">
+			<input type="hidden" name="enabled" th:value="${monitor.enabled()}">
+			<div class="form-grid main">
+				<label>Name
+					<input name="name" required maxlength="100" th:value="${values.name()}"
+						th:attr="aria-invalid=${nameError != null}">
+				</label>
+				<label>URL
+					<input name="url" type="url" required maxlength="2048" th:value="${values.url()}"
+						th:attr="aria-invalid=${urlError != null}">
+				</label>
+			</div>
+			<div class="form-grid">
+				<label>Check every
+					<select name="intervalSec">
+						<option th:each="option : ${monitor.intervalChoices()}" th:value="${option.seconds()}"
+							th:text="${option.label()}" th:selected="${option.seconds() == values.intervalSec()}">1 min</option>
+					</select>
+				</label>
+				<label>Method
+					<select name="method">
+						<option th:each="method : ${methods}"
+							th:value="${method}" th:text="${method}" th:selected="${method == values.method()}">GET</option>
+					</select>
+				</label>
+				<label>Timeout, ms
+					<input name="timeoutMs" type="number" min="1000" max="30000" step="500" required
+						th:value="${values.timeoutMs()}">
+				</label>
+				<label>Expected status
+					<input name="expectedStatus" type="number" min="100" max="599" required
+						th:value="${values.expectedStatus()}">
+				</label>
+			</div>
+			<p class="field-error" th:if="${nameError}" th:text="|Name: ${nameError}|">Name: required</p>
+			<p class="field-error" th:if="${urlError}" th:text="|URL: ${urlError}|">URL: invalid</p>
+			<p class="field-error" th:each="error : ${errors}" th:unless="${error.key == 'name' or error.key == 'url'}"
+				th:text="|${error.key}: ${error.value}|">timeoutMs: too low</p>
+			<div><button type="submit" class="primary">Save</button></div>
+		</form>
+	</section>
+</main>
+</body>
+</html>

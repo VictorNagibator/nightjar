@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title>Monitors · Nightjar</title>
+</head>
+<body>
+<main>
+	<div class="row spread">
+		<h1>Monitors</h1>
+		<span class="muted num" th:text="|${monitors.size()} of ${limit}|">3 of 50</span>
+	</div>
+
+	<section class="card">
+		<h2>Add a monitor</h2>
+		<form th:fragment="create-form" class="form" hx-post="/monitors" hx-swap="outerHTML"
+				hx-disabled-elt="find button[type=submit]"
+				th:with="nameError=${errors != null ? errors['name'] : null},
+					urlError=${errors != null ? errors['url'] : null}">
+			<p class="alert" role="alert" th:if="${alert}" th:text="${alert}">Limit reached</p>
+			<div class="form-grid main">
+				<label>Name
+					<input name="name" required maxlength="100" placeholder="Shop"
+						th:value="${form != null ? form.name() : ''}" th:attr="aria-invalid=${nameError != null}">
+				</label>
+				<label>URL
+					<input name="url" type="url" required maxlength="2048" placeholder="https://example.com/health"
+						th:value="${form != null ? form.url() : ''}" th:attr="aria-invalid=${urlError != null}">
+				</label>
+			</div>
+			<p class="field-error" th:if="${nameError}" th:text="|Name: ${nameError}|">Name: required</p>
+			<p class="field-error" th:if="${urlError}" th:text="|URL: ${urlError}|">URL: invalid</p>
+			<details>
+				<summary>More options</summary>
+				<div class="form-grid">
+					<label>Check every
+						<select name="intervalSec">
+							<option th:each="option : ${intervals}" th:value="${option.seconds()}"
+								th:text="${option.label()}" th:selected="${option.seconds() == 60}">1 min</option>
+						</select>
+					</label>
+					<label>Method
+						<select name="method">
+							<option value="GET">GET</option>
+							<option value="HEAD">HEAD</option>
+						</select>
+					</label>
+					<label>Timeout, ms
+						<input name="timeoutMs" type="number" min="1000" max="30000" step="500" value="10000">
+					</label>
+					<label>Expected status
+						<input name="expectedStatus" type="number" min="100" max="599" value="200">
+					</label>
+				</div>
+			</details>
+			<div><button type="submit" class="primary">Add monitor</button></div>
+		</form>
+	</section>
+
+	<section class="card">
+		<p class="empty" th:if="${monitors.isEmpty()}">No monitors yet. Add the first one above.</p>
+		<table th:unless="${monitors.isEmpty()}">
+			<caption class="muted">Uptime counts only the time a monitor was watched; pauses are left out.</caption>
+			<thead>
+				<tr>
+					<th scope="col">Status</th>
+					<th scope="col">Monitor</th>
+					<th scope="col" class="hide-narrow">Every</th>
+					<th scope="col" class="right">24 hours</th>
+					<th scope="col" class="right hide-narrow">30 days</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr th:each="monitor : ${monitors}">
+					<td><span class="status" th:classappend="${monitor.statusClass()}"
+						th:text="${monitor.statusLabel()}">Up</span></td>
+					<td>
+						<a class="monitor-name" th:href="@{/monitors/{id}(id=${monitor.id()})}"
+							th:text="${monitor.name()}">Shop</a>
+						<div class="url" th:text="${monitor.url()}">https://example.com</div>
+					</td>
+					<td class="hide-narrow num" th:text="${monitor.interval()}">1 min</td>
+					<td class="right num"><span th:id="|uptime-day-${monitor.id()}|" class="muted">…</span></td>
+					<td class="right num hide-narrow"><span th:id="|uptime-month-${monitor.id()}|" class="muted">…</span></td>
+				</tr>
+			</tbody>
+		</table>
+		<!-- Fills the uptime cells in one request, and keeps them current. -->
+		<div th:unless="${monitors.isEmpty()}" hx-trigger="load, every 60s" hx-swap="none"
+			th:attr="hx-get=@{/monitors/uptime-summary(id=${monitors.![id()]})}"></div>
+	</section>
+</main>
+</body>
+</html>

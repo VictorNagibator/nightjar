@@ -1,0 +1,75 @@
+<!--/* Replaces itself every minute, keeping the selected range. */-->
+<section xmlns:th="http://www.thymeleaf.org" class="stats-panel" hx-trigger="every 60s" hx-swap="outerHTML"
+		th:attr="hx-get=@{/monitors/{id}/stats-panel(id=${monitorId},range=${range.code()})}"
+		th:with="base=|/monitors/${monitorId}/stats-panel|">
+	<div class="tiles">
+		<div class="tile" th:each="tile : ${tiles}">
+			<div class="label" th:text="${tile.label()}">Last 24 hours</div>
+			<div class="value" th:text="${tile.value()}">99.98%</div>
+			<div class="sub" th:text="${tile.detail()}">2m down</div>
+		</div>
+	</div>
+
+	<div class="card">
+		<div class="row spread">
+			<h2 th:text="${range.daily() ? 'Uptime by day' : 'Uptime by hour'}">Uptime by hour</h2>
+			<div class="range" role="group" aria-label="Period">
+				<button type="button" th:each="option : ${ranges}" th:text="${option.code()}"
+					th:attr="hx-get=@{${base}(range=${option.code()})},aria-pressed=${option == range},
+						aria-label=|Last ${option.label()}|"
+					hx-target="closest .stats-panel" hx-swap="outerHTML">24h</button>
+			</div>
+		</div>
+		<div class="strip" role="list" th:attr="aria-label=|Uptime over the last ${range.label()}|">
+			<span class="cell" role="listitem" th:each="bucket : ${buckets}" th:classappend="${bucket.level()}"
+				th:attr="data-start=${bucket.start()},data-daily=${range.daily()},
+					data-summary=|${bucket.uptimeText()}, ${bucket.downtimeText()}|,
+					title=|${bucket.start()}: ${bucket.uptimeText()}, ${bucket.downtimeText()}|,
+					aria-label=|${bucket.start()}: ${bucket.uptimeText()}, ${bucket.downtimeText()}|"></span>
+		</div>
+		<div class="strip-axis"><span th:text="|${range.label()} ago|">24 hours ago</span><span>now</span></div>
+		<div class="legend">
+			<span class="key good">No downtime</span>
+			<span class="key warning">Down less than 5% of the time</span>
+			<span class="key critical">Down 5% or more</span>
+			<span class="key none">Not watched</span>
+		</div>
+	</div>
+
+	<div class="card">
+		<h2>Response time</h2>
+		<div class="legend">
+			<span class="key line series-1">Average</span>
+			<span class="key line series-2" th:text="${range.daily() ? 'p95 (highest of the day''s hours)' : 'p95'}">p95</span>
+		</div>
+		<div class="chart"><canvas data-latency-chart th:attr="data-daily=${range.daily()}"
+			aria-label="Response time chart; the table below lists the same values" role="img"></canvas></div>
+		<details>
+			<summary>Show as a table</summary>
+			<table class="latency-table">
+				<thead>
+					<tr>
+						<th scope="col">Period</th>
+						<th scope="col" class="right">Uptime</th>
+						<th scope="col" class="right">Checks</th>
+						<th scope="col" class="right">Failed</th>
+						<th scope="col" class="right">Average, ms</th>
+						<th scope="col" class="right">p95, ms</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr th:each="bucket : ${buckets}"
+						th:attr="data-start=${bucket.start()},data-avg=${bucket.avgLatencyMs()},data-p95=${bucket.p95LatencyMs()}">
+						<td><time th:datetime="${bucket.start()}" th:attr="data-daily=${range.daily()}"
+							th:text="${bucket.start()}">2026-12-04T16:00:00Z</time></td>
+						<td class="right num" th:text="${bucket.uptimeText()}">100%</td>
+						<td class="right num" th:text="${bucket.checks()}">60</td>
+						<td class="right num" th:text="${bucket.failedChecks()}">0</td>
+						<td class="right num" th:text="${bucket.avgLatencyMs() ?: '—'}">120</td>
+						<td class="right num" th:text="${bucket.p95LatencyMs() ?: '—'}">180</td>
+					</tr>
+				</tbody>
+			</table>
+		</details>
+	</div>
+</section>

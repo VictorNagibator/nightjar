@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/monitors/{id}")
 class StatsController {
 
-	static final Duration MAX_RANGE = Duration.ofDays(90);
+	static final Duration MAX_RANGE = UptimeSummary.LONGEST;
 
 	private final HourlyStats stats;
 
@@ -37,17 +37,11 @@ class StatsController {
 		this.clock = clock;
 	}
 
-	/**
-	 * Uptime over the last 24 hours, 7, 30 and 90 days, each counted from the start of the
-	 * hour that began that long ago.
-	 */
 	@GetMapping("/uptime")
-	Uptime uptime(@PathVariable long id) {
+	UptimeSummary uptime(@PathVariable long id) {
 		monitors.requireOwned(currentUser.id(), id);
 		Instant now = clock.instant();
-		List<HourlyStat> hours = stats.find(id, now.minus(MAX_RANGE), now);
-		return new Uptime(Period.of(hours, now, Duration.ofDays(1)), Period.of(hours, now, Duration.ofDays(7)),
-				Period.of(hours, now, Duration.ofDays(30)), Period.of(hours, now, MAX_RANGE));
+		return UptimeSummary.of(stats.find(id, now.minus(UptimeSummary.LONGEST), now), now);
 	}
 
 	/**
@@ -75,27 +69,6 @@ class StatsController {
 	}
 
 	record HourlyPage(List<HourView> hours) {
-	}
-
-	record Uptime(Period last24Hours, Period last7Days, Period last30Days, Period last90Days) {
-	}
-
-	/** @param uptime null if the monitor was not watched in the period */
-	record Period(Double uptime, long observedSeconds, long downtimeSeconds) {
-
-		static Period of(List<HourlyStat> hours, Instant now, Duration length) {
-			Instant start = HourlyStats.startOfHour(now.minus(length));
-			long observed = 0;
-			long down = 0;
-			for (HourlyStat hour : hours) {
-				if (!hour.hour().isBefore(start)) {
-					observed += hour.observedMs();
-					down += hour.downMs();
-				}
-			}
-			return new Period(observed > 0 ? 1 - (double) down / observed : null, observed / 1000, down / 1000);
-		}
-
 	}
 
 	record HourView(Instant hour, Double uptime, long observedSeconds, long downtimeSeconds, int checks,

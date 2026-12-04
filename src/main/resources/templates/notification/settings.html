@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title>Alerts · Nightjar</title>
+</head>
+<body>
+<main>
+	<h1>Alerts</h1>
+	<section class="card">
+		<h2>Telegram</h2>
+		<th:block th:if="${!configured}">
+			<p class="muted">Telegram alerts are not set up on this server.</p>
+		</th:block>
+		<th:block th:if="${configured and linkedAt != null}">
+			<p><span class="status up">Connected</span> since
+				<time th:datetime="${linkedAt}" th:text="${linkedAt}">2026-12-04T16:27:37Z</time>.
+				Alerts about outages and recoveries arrive in your chat with the bot.</p>
+			<button type="button" class="danger" hx-post="/settings/telegram/unlink"
+				hx-confirm="Stop sending alerts to this Telegram chat?">Disconnect</button>
+		</th:block>
+		<th:block th:if="${configured and linkedAt == null}">
+			<p>Get a message when a monitor goes down and when it recovers.</p>
+			<div th:fragment="link" id="telegram-link">
+				<th:block th:if="${url == null}">
+					<p class="alert" role="alert" th:if="${error}" th:text="${error}">Unavailable</p>
+					<button type="button" class="primary" hx-post="/settings/telegram/link" hx-target="#telegram-link"
+						hx-swap="outerHTML" hx-disabled-elt="this">Connect Telegram</button>
+				</th:block>
+				<th:block th:if="${url != null}">
+					<p>Open this link and press <strong>Start</strong> in the chat with the bot. It works once, until
+						<time th:datetime="${expiresAt}" th:text="${expiresAt}">16:41</time>; keep it to yourself.</p>
+					<p><a class="button-link" th:href="${url}" th:text="${url}" target="_blank"
+						rel="noopener noreferrer">https://t.me/bot?start=…</a></p>
+					<p class="muted">Then reload this page to see the connection.</p>
+				</th:block>
+			</div>
+		</th:block>
+	</section>
+</main>
+</body>
+</html>

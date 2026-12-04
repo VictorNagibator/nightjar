@@ -1,0 +1,65 @@
+package dev.nightjar.monitor;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.TreeSet;
+
+/** A monitor as the pages show it. */
+record MonitorView(long id, String name, String url, CheckMethod method, int intervalSec, int timeoutMs,
+		int expectedStatus, boolean enabled, String statusClass, String statusLabel) {
+
+	/** Offered in the interval select; a monitor's own value is added if it is not among them. */
+	private static final List<Integer> INTERVALS = List.of(60, 120, 300, 600, 900, 1800, 3600, 21600, 43200, 86400);
+
+	static MonitorView from(Monitor monitor) {
+		String statusClass;
+		String statusLabel;
+		if (!monitor.isEnabled()) {
+			statusClass = "paused";
+			statusLabel = "Paused";
+		}
+		else {
+			statusClass = monitor.getStatus().name().toLowerCase();
+			statusLabel = switch (monitor.getStatus()) {
+				case UP -> "Up";
+				case DOWN -> "Down";
+				case PENDING -> "Pending";
+			};
+		}
+		return new MonitorView(monitor.getId(), monitor.getName(), monitor.getUrl(), monitor.getMethod(),
+				monitor.getIntervalSec(), monitor.getTimeoutMs(), monitor.getExpectedStatus(), monitor.isEnabled(),
+				statusClass, statusLabel);
+	}
+
+	public String interval() {
+		return formatInterval(intervalSec);
+	}
+
+	public List<IntervalOption> intervalChoices() {
+		var choices = new TreeSet<>(INTERVALS);
+		choices.add(intervalSec);
+		return options(choices);
+	}
+
+	static List<IntervalOption> defaultIntervalChoices() {
+		return options(INTERVALS);
+	}
+
+	private static List<IntervalOption> options(Collection<Integer> seconds) {
+		return seconds.stream().map((value) -> new IntervalOption(value, formatInterval(value))).toList();
+	}
+
+	static String formatInterval(int seconds) {
+		if (seconds % 3600 == 0) {
+			return (seconds / 3600) + " h";
+		}
+		if (seconds % 60 == 0) {
+			return (seconds / 60) + " min";
+		}
+		return seconds + " s";
+	}
+
+	record IntervalOption(int seconds, String label) {
+	}
+
+}

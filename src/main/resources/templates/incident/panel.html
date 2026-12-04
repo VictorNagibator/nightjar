@@ -1,0 +1,25 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+	<p class="muted" th:if="${incidents.isEmpty()}">No incidents. A monitor goes down after three failed checks in a row.</p>
+	<table th:unless="${incidents.isEmpty()}">
+		<thead>
+			<tr>
+				<th scope="col">Started</th>
+				<th scope="col" class="right">Lasted</th>
+				<th scope="col">Outcome</th>
+				<th scope="col">Cause</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr th:each="incident : ${incidents}">
+				<td><time th:datetime="${incident.startedAt()}" th:text="${incident.startedAt()}">2026-12-04T16:00:00Z</time></td>
+				<td class="right num" th:text="${incident.duration()}">3m 10s</td>
+				<td>
+					<span th:if="${incident.open()}" class="status down" th:text="${incident.outcome()}">Ongoing</span>
+					<span th:unless="${incident.open()}" th:text="${incident.outcome()}">Recovered</span>
+				</td>
+				<td th:text="${incident.cause()}">Connection failed</td>
+			</tr>
+		</tbody>
+	</table>
+	<p class="muted" th:if="${incidents.size() == shown}" th:text="|The last ${shown} incidents.|">The last 10.</p>
+</th:block>

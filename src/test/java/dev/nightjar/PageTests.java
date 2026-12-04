@@ -1,0 +1,181 @@
+package dev.nightjar;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
+import dev.nightjar.user.CurrentUser;
+import dev.nightjar.user.WithUser;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.Xsrf.xsrf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** The pages and the fragments that htmx loads into them. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@WithUser
+@Import(TestcontainersConfiguration.class)
+@Transactional
+class PageTests {
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Autowired
+	CurrentUser currentUser;
+
+	private long monitor;
+
+	@BeforeEach
+	void createMonitor() {
+		monitor = insertMonitor(currentUser.id(), "Shop");
+		Instant checked = Instant.now().minusSeconds(30);
+		jdbc.sql("""
+				INSERT INTO check_results (monitor_id, checked_at, covers_until, success, http_status, latency_ms)
+				VALUES (?, ?, ?, true, 200, 120)""")
+			.params(monitor, utc(checked), utc(checked.plusSeconds(120)))
+			.update();
+		jdbc.sql("""
+				INSERT INTO incidents (monitor_id, started_at, resolved_at, resolution, cause)
+				VALUES (?, ?, ?, 'RECOVERED', 'Connection failed')""")
+			.params(monitor, utc(checked.minusSeconds(600)), utc(checked.minusSeconds(400)))
+			.update();
+	}
+
+	@Test
+	void listsMonitorsAndTheirUptime() throws Exception {
+		mvc.perform(get("/"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Content-Security-Policy", containsString("script-src 'self'")))
+			.andExpect(content().string(allOf(containsString("Shop"), containsString("1 of 50"),
+					containsString("/monitors/uptime-summary?id=" + monitor))));
+
+		mvc.perform(htmx(get("/monitors/uptime-summary")).param("id", String.valueOf(monitor)))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("id=\"uptime-day-" + monitor + "\""),
+					containsString("hx-swap-oob=\"true\""), containsString("%"))));
+	}
+
+	@Test
+	void createsAMonitorFromTheForm() throws Exception {
+		mvc.perform(htmx(post("/monitors")).with(xsrf()).param("name", "").param("url", "ftp://example.com"))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(allOf(containsString("Name:"), containsString("URL:"))));
+
+		mvc.perform(htmx(post("/monitors")).with(xsrf())
+			.param("name", "Blog")
+			.param("url", "https://example.org")
+			.param("intervalSec", "300"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("HX-Redirect", containsString("/monitors/")));
+
+		assertThat(jdbc.sql("SELECT interval_sec FROM monitors WHERE name = 'Blog'").query(Integer.class).single())
+			.isEqualTo(300);
+	}
+
+	@Test
+	void showsAMonitor() throws Exception {
+		mvc.perform(get("/monitors/{id}", monitor))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("Shop"), containsString("/monitors/" + monitor + "/stats-panel"),
+					containsString("Pause"))));
+		mvc.perform(htmx(get("/monitors/{id}/incidents-panel", monitor)))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("Recovered"), containsString("3m 20s"))));
+		mvc.perform(htmx(get("/monitors/{id}/checks-panel", monitor)))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("OK"), containsString("120"))));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "24h", "7d", "30d", "90d" })
+	void drawsStatisticsForEachRange(String range) throws Exception {
+		mvc.perform(htmx(get("/monitors/{id}/stats-panel", monitor)).param("range", range))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("Last 90 days"), containsString("data-latency-chart"),
+					containsString("aria-pressed=\"true\""), containsString("class=\"cell good\""),
+					containsString("range=" + range))));
+	}
+
+	@Test
+	void pausesResumesAndDeletes() throws Exception {
+		mvc.perform(htmx(post("/monitors/{id}/pause", monitor)).with(xsrf()))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string("HX-Redirect", "/monitors/" + monitor));
+		mvc.perform(get("/monitors/{id}", monitor)).andExpect(content().string(containsString("Paused")));
+
+		mvc.perform(htmx(post("/monitors/{id}/resume", monitor)).with(xsrf())).andExpect(status().isNoContent());
+		mvc.perform(get("/monitors/{id}", monitor)).andExpect(content().string(not(containsString("Paused"))));
+
+		mvc.perform(htmx(delete("/monitors/{id}", monitor)).with(xsrf()))
+			.andExpect(header().string("HX-Redirect", "/"));
+		mvc.perform(get("/monitors/{id}", monitor)).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void hidesOtherUsersMonitors() throws Exception {
+		long bob = jdbc.sql("INSERT INTO users (email, password_hash) VALUES ('bob@example.com', '!') RETURNING id")
+			.query(Long.class)
+			.single();
+		long foreign = insertMonitor(bob, "Secret");
+
+		mvc.perform(get("/monitors/{id}", foreign).accept(MediaType.TEXT_HTML))
+			.andExpect(status().isNotFound());
+		mvc.perform(htmx(get("/monitors/{id}/stats-panel", foreign))).andExpect(status().isNotFound());
+		mvc.perform(htmx(get("/monitors/{id}/incidents-panel", foreign))).andExpect(status().isNotFound());
+		mvc.perform(htmx(get("/monitors/{id}/checks-panel", foreign))).andExpect(status().isNotFound());
+		mvc.perform(htmx(get("/monitors/uptime-summary")).param("id", String.valueOf(foreign)))
+			.andExpect(status().isNotFound());
+		mvc.perform(get("/")).andExpect(content().string(not(containsString("Secret"))));
+	}
+
+	@Test
+	void showsTheAlertSettings() throws Exception {
+		mvc.perform(get("/settings"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("Telegram alerts are not set up on this server")));
+	}
+
+	private long insertMonitor(long userId, String name) {
+		return jdbc.sql("INSERT INTO monitors (user_id, name, url) VALUES (?, ?, 'https://example.com') RETURNING id")
+			.params(userId, name)
+			.query(Long.class)
+			.single();
+	}
+
+	private static MockHttpServletRequestBuilder htmx(MockHttpServletRequestBuilder request) {
+		return request.header("HX-Request", "true");
+	}
+
+	private static OffsetDateTime utc(Instant instant) {
+		return instant.atOffset(ZoneOffset.UTC);
+	}
+
+}

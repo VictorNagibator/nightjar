@@ -1,0 +1,5 @@
+<!--/* Out-of-band swaps only: each span replaces the cell with the same id. */-->
+<th:block xmlns:th="http://www.thymeleaf.org" th:each="cell : ${cells}">
+	<span hx-swap-oob="true" th:id="|uptime-day-${cell.id()}|" th:text="${cell.day()}">99.98%</span>
+	<span hx-swap-oob="true" th:id="|uptime-month-${cell.id()}|" th:text="${cell.month()}">99.98%</span>
+</th:block>

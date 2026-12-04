@@ -55,6 +55,16 @@ class MonitorService {
 		return monitor;
 	}
 
+	/** Pauses or resumes the monitor, keeping its other settings. */
+	@Transactional
+	Monitor setEnabled(long userId, long id, boolean enabled) {
+		Monitor monitor = findForUpdate(userId, id);
+		MonitorSettings settings = new MonitorSettings(monitor.getName(), monitor.getUrl(), monitor.getMethod(),
+				monitor.getIntervalSec(), monitor.getTimeoutMs(), monitor.getExpectedStatus(), enabled);
+		monitor.update(settings, clock.instant()).ifPresent(events::publishEvent);
+		return monitor;
+	}
+
 	@Transactional
 	void delete(long userId, long id) {
 		monitors.delete(findForUpdate(userId, id));

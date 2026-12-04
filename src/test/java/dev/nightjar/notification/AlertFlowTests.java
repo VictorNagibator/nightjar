@@ -26,8 +26,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import static dev.nightjar.Xsrf.xsrf;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -125,7 +125,7 @@ class AlertFlowTests {
 		goDown();
 		sender.sendDue();
 
-		mvc.perform(put("/api/v1/monitors/{id}", target.monitorId()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+		mvc.perform(put("/api/v1/monitors/{id}", target.monitorId()).with(xsrf()).contentType(MediaType.APPLICATION_JSON).content("""
 				{"name": "Shop", "url": "https://example.com", "method": "GET", "intervalSec": 60,
 				 "timeoutMs": 10000, "expectedStatus": 200, "enabled": false}""")).andExpect(status().isOk());
 		sender.sendDue();
@@ -203,7 +203,7 @@ class AlertFlowTests {
 	@Test
 	void linksChatThroughInvitationExactlyOnce() throws Exception {
 		links.unlinkUser(currentUser.id());
-		String response = mvc.perform(post("/api/v1/telegram/link").with(csrf()))
+		String response = mvc.perform(post("/api/v1/telegram/link").with(xsrf()))
 			.andExpect(status().isOk())
 			.andReturn()
 			.getResponse()

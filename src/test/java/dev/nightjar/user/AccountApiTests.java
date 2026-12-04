@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -19,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,6 +41,12 @@ class AccountApiTests {
 
 	@Autowired
 	MockMvc mvc;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Autowired
+	LoginThrottle throttle;
 
 	private Cookie xsrf;
 
@@ -127,6 +136,67 @@ class AccountApiTests {
 	}
 
 	@Test
+	void refusesEvenTheRightPasswordAfterTooManyFailures() throws Exception {
+		register(EMAIL, PASSWORD);
+		for (int i = 0; i < 5; i++) {
+			login(EMAIL, "wrong password").andExpect(status().isUnauthorized());
+		}
+
+		login(EMAIL.toUpperCase(), PASSWORD).andExpect(status().isTooManyRequests())
+			.andExpect(header().string("Retry-After", matchesPattern("\\d+")))
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+		// Other accounts are unaffected.
+		login("bob@example.com", PASSWORD).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void allowsLoginAgainOnceTheWindowHasPassed() throws Exception {
+		register(EMAIL, PASSWORD);
+		for (int i = 0; i < 5; i++) {
+			login(EMAIL, "wrong password");
+		}
+
+		jdbc.sql("UPDATE login_failures SET window_start = window_start - interval '15 minutes'").update();
+
+		login(EMAIL, PASSWORD).andExpect(status().isNoContent());
+	}
+
+	@Test
+	void successResetsTheEmailCount() throws Exception {
+		register(EMAIL, PASSWORD);
+		for (int i = 0; i < 4; i++) {
+			login(EMAIL, "wrong password");
+		}
+		login(EMAIL, PASSWORD).andExpect(status().isNoContent());
+
+		for (int i = 0; i < 4; i++) {
+			login(EMAIL, "wrong password").andExpect(status().isUnauthorized());
+		}
+	}
+
+	@Test
+	void limitsFailuresPerClientAddress() throws Exception {
+		for (int i = 0; i < 20; i++) {
+			login("user" + i + "@example.com", PASSWORD, "203.0.113.7").andExpect(status().isUnauthorized());
+		}
+
+		login("another@example.com", PASSWORD, "203.0.113.7").andExpect(status().isTooManyRequests());
+		login("another@example.com", PASSWORD, "203.0.113.8").andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void forgetsExpiredFailures() throws Exception {
+		login(EMAIL, "wrong password", "203.0.113.7");
+		login("bob@example.com", "wrong password", "203.0.113.8");
+		jdbc.sql("UPDATE login_failures SET window_start = window_start - interval '15 minutes'"
+				+ " WHERE key_hash IN (SELECT key_hash FROM login_failures LIMIT 2)").update();
+
+		throttle.deleteExpired();
+
+		assertThat(jdbc.sql("SELECT count(*) FROM login_failures").query(Long.class).single()).isEqualTo(2);
+	}
+
+	@Test
 	void requiresAuthentication() throws Exception {
 		mvc.perform(get("/api/v1/monitors"))
 			.andExpect(status().isUnauthorized())
@@ -154,10 +224,14 @@ class AccountApiTests {
 	}
 
 	private ResultActions login(String email, String password) throws Exception {
-		return mvc.perform(post("/api/v1/auth/login").cookie(xsrf)
-			.header("X-XSRF-TOKEN", xsrf.getValue())
-			.param("email", email)
-			.param("password", password));
+		return login(email, password, "127.0.0.1");
+	}
+
+	private ResultActions login(String email, String password, String clientAddress) throws Exception {
+		return mvc.perform(post("/api/v1/auth/login").with((request) -> {
+			request.setRemoteAddr(clientAddress);
+			return request;
+		}).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()).param("email", email).param("password", password));
 	}
 
 	/** A cookie may be cleared and then set again: the last one wins, as in a browser. */

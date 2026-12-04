@@ -3,8 +3,8 @@
 Uptime monitoring for websites and APIs, named after a bird that is awake while
 everyone else sleeps. Work in progress: monitors are managed through a REST API
 and checked on schedule; outages become incidents and Telegram alerts. Each user signs
-in and sees only their own monitors, and checks cannot be turned against our own
-network. Rate limits are next.
+in and sees only their own monitors; checks cannot be turned against our own network,
+and limits keep one account from overloading anyone.
 
 **Stack:** Java 25, Spring Boot 4.1, Spring Security, PostgreSQL 18, Flyway,
 Spring Modulith (module boundary tests), Testcontainers.
@@ -117,6 +117,12 @@ A self-hosted instance may need to watch its own intranet: list the networks in
   makes free to multiply. Further checks wait, and the wait counts towards their
   timeout: a server that many monitors watch and that answers slowly may be reported
   as timing out.
+- Logins: after 5 failures for one email, or 20 from one client address (an IPv6
+  /64 counts as one), logins are refused with 429 and `Retry-After` for the rest of
+  15 minutes, even with the right password (`nightjar.login.*`). The counts are kept
+  in PostgreSQL, shared by every instance, and only as hashes. Behind a reverse proxy,
+  set `server.forward-headers-strategy` so that the client's address is seen rather
+  than the proxy's.
 
 ## Outages and alerts
 

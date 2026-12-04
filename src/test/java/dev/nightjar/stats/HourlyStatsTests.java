@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.closeTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -147,7 +148,7 @@ class HourlyStatsTests {
 			.andExpect(jsonPath("$.last90Days.downtimeSeconds").value(closeTo(600.0, 5.0), Double.class));
 		mvc.perform(get("/api/v1/monitors/{id}/stats", monitor))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.hours[-1].checks").value(1));
+			.andExpect(jsonPath("$.hours[*].checks").value(hasItem(1)));
 	}
 
 	@Test

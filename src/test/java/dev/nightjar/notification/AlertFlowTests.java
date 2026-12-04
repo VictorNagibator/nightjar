@@ -242,7 +242,7 @@ class AlertFlowTests {
 	private void record(int second, String failure) {
 		transaction.executeWithoutResult(_ -> assertThat(
 				monitors.recordOutcome(target, new CheckOutcome(START.plusSeconds(second), failure)))
-			.isTrue());
+			.isPresent());
 	}
 
 	private List<String> outboxStatuses() {

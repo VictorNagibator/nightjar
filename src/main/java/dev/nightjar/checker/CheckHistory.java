@@ -1,9 +1,12 @@
 package dev.nightjar.checker;
 
+import java.sql.Types;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import dev.nightjar.monitor.CheckOutcome;
 import dev.nightjar.monitor.CheckTarget;
@@ -25,18 +28,44 @@ class CheckHistory {
 		this.monitors = monitors;
 	}
 
-	/** Applies and stores the result unless the monitor changed while it was being checked. */
+	/**
+	 * How long past its next scheduled check a result still counts as watching the
+	 * monitor: checks start up to a second late, later still when all slots are busy.
+	 */
+	static final Duration COVERAGE_GRACE = Duration.ofMinutes(1);
+
+	/**
+	 * Applies and stores the result unless the monitor changed while it was being checked.
+	 * Each result covers the time from its check until the next one, or until the next
+	 * one is overdue: a gap in coverage means that nobody was watching, as while the
+	 * monitor is paused or the checker is down. Coverages never overlap.
+	 */
 	@Transactional
 	public void record(CheckTarget target, CheckResult result) {
-		if (!monitors.recordOutcome(target, new CheckOutcome(result.checkedAt(), result.describeFailure()))) {
+		Optional<Instant> nextCheckAt = monitors.recordOutcome(target,
+				new CheckOutcome(result.checkedAt(), result.describeFailure()));
+		if (nextCheckAt.isEmpty()) {
 			return;
 		}
+		// The monitor's row is locked now, so results of one monitor are stored one at a time.
 		jdbc.sql("""
-				INSERT INTO check_results (monitor_id, checked_at, success, http_status, latency_ms, error_type)
-				VALUES (?, ?, ?, ?, ?, ?)
+				UPDATE check_results SET covers_until = :checkedAt
+				WHERE monitor_id = :monitor AND checked_at < :checkedAt AND covers_until > :checkedAt
+				""").param("monitor", target.monitorId()).param("checkedAt", utc(result.checkedAt())).update();
+		jdbc.sql("""
+				INSERT INTO check_results
+				    (monitor_id, checked_at, covers_until, success, http_status, latency_ms, error_type)
+				SELECT :monitor, :checkedAt, LEAST(:coversUntil, min(checked_at)), :success, :status, :latency, :error
+				FROM check_results
+				WHERE monitor_id = :monitor AND checked_at > :checkedAt
 				""")
-			.params(target.monitorId(), utc(result.checkedAt()), result.success(), result.httpStatus(),
-					result.latencyMs(), result.errorType() != null ? result.errorType().name() : null)
+			.param("monitor", target.monitorId())
+			.param("checkedAt", utc(result.checkedAt()))
+			.param("coversUntil", utc(max(nextCheckAt.get(), result.checkedAt()).plus(COVERAGE_GRACE)))
+			.param("success", result.success())
+			.param("status", result.httpStatus(), Types.INTEGER)
+			.param("latency", result.latencyMs(), Types.INTEGER)
+			.param("error", result.errorType() != null ? result.errorType().name() : null, Types.VARCHAR)
 			.update();
 	}
 
@@ -55,6 +84,10 @@ class CheckHistory {
 					rs.getBoolean("success"), rs.getObject("http_status", Integer.class),
 					rs.getObject("latency_ms", Integer.class), error != null ? CheckError.valueOf(error) : null);
 		}).list();
+	}
+
+	private static Instant max(Instant a, Instant b) {
+		return a.isAfter(b) ? a : b;
 	}
 
 	private static OffsetDateTime utc(Instant instant) {

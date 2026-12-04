@@ -1,9 +1,11 @@
 package dev.nightjar.monitor;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -61,17 +63,18 @@ public class Monitors {
 	/**
 	 * Applies the result of a check to the monitor and publishes a {@link MonitorEvent} if
 	 * it went down or recovered. The row stays locked until the transaction ends.
-	 * @return false if the monitor was deleted, paused or pointed elsewhere since it was
-	 * claimed, in which case the result is meaningless
+	 * @return when the monitor is due to be checked next, or empty if it was deleted,
+	 * paused or pointed elsewhere since it was claimed, in which case the result is
+	 * meaningless
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public boolean recordOutcome(CheckTarget target, CheckOutcome outcome) {
+	public Optional<Instant> recordOutcome(CheckTarget target, CheckOutcome outcome) {
 		Monitor monitor = repository.findForUpdate(target.monitorId()).orElse(null);
 		if (monitor == null || !monitor.matches(target)) {
-			return false;
+			return Optional.empty();
 		}
 		monitor.recordCheck(outcome, clock.instant()).ifPresent(events::publishEvent);
-		return true;
+		return Optional.of(monitor.getNextCheckAt());
 	}
 
 	/** Responds with 404 unless the monitor exists and belongs to the user. */

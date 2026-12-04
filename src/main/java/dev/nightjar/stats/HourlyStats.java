@@ -1,0 +1,201 @@
+package dev.nightjar.stats;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Statistics per monitor and hour, computed from check results and incidents. Finished
+ * hours are aggregated once and stored, so that months of history stay cheap to read
+ * after the individual results are gone; the hours since are computed on the fly.
+ * <p>
+ * This module reads the tables of the checker and incident modules directly: it is a
+ * read model over their data and changes nothing there but the removal of old results.
+ */
+@Component
+class HourlyStats {
+
+	/** The longest a check result can cover: the maximum interval and a minute of grace. */
+	private static final String MAX_COVERAGE = "interval '25 hours'";
+
+	/** Hours to aggregate per run, so that catching up after a long stop takes small steps. */
+	private static final Duration MAX_BATCH = Duration.ofDays(1);
+
+	/**
+	 * Computes statistics for the hours from {@code :from}, which must be the start of an
+	 * hour, to {@code :to}; the last hour may be partial. Coverages of one monitor never
+	 * overlap, and neither do its incidents, so plain sums give the times. An incident
+	 * still open counts until {@code :now}.
+	 */
+	private static final String COMPUTE = """
+			WITH buckets AS (
+			    SELECT b AS bucket_start, LEAST(b + interval '1 hour', :to) AS bucket_end
+			    FROM generate_series(:from, :to - interval '1 microsecond', interval '1 hour') AS b
+			),
+			covered AS (
+			    SELECT c.monitor_id, b.bucket_start,
+			           GREATEST(c.checked_at, b.bucket_start) AS s, LEAST(c.covers_until, b.bucket_end) AS e
+			    FROM check_results c
+			    JOIN buckets b ON c.checked_at < b.bucket_end AND c.covers_until > b.bucket_start
+			    WHERE c.checked_at < :to AND c.checked_at > :from - %1$s AND c.covers_until > :from %2$s
+			),
+			observed AS (
+			    SELECT monitor_id, bucket_start, sum(e - s) AS observed FROM covered GROUP BY monitor_id, bucket_start
+			),
+			down AS (
+			    SELECT v.monitor_id, v.bucket_start,
+			           sum(LEAST(v.e, COALESCE(i.resolved_at, :now)) - GREATEST(v.s, i.started_at)) AS down
+			    FROM covered v
+			    JOIN incidents i ON i.monitor_id = v.monitor_id
+			        AND i.started_at < v.e AND COALESCE(i.resolved_at, :now) > v.s
+			    GROUP BY v.monitor_id, v.bucket_start
+			),
+			checks AS (
+			    SELECT c.monitor_id, b.bucket_start, count(*) AS checks, count(*) FILTER (WHERE NOT c.success) AS failed,
+			           avg(c.latency_ms) AS avg_latency,
+			           percentile_cont(0.95) WITHIN GROUP (ORDER BY c.latency_ms) AS p95_latency
+			    FROM check_results c
+			    JOIN buckets b ON c.checked_at >= b.bucket_start AND c.checked_at < b.bucket_end
+			    WHERE c.checked_at >= :from AND c.checked_at < :to %2$s
+			    GROUP BY c.monitor_id, b.bucket_start
+			)
+			SELECT COALESCE(o.monitor_id, k.monitor_id) AS monitor_id,
+			       COALESCE(o.bucket_start, k.bucket_start) AS hour,
+			       COALESCE(round(extract(epoch FROM o.observed) * 1000), 0)::bigint AS observed_ms,
+			       COALESCE(round(extract(epoch FROM d.down) * 1000), 0)::bigint AS down_ms,
+			       COALESCE(k.checks, 0)::integer AS checks,
+			       COALESCE(k.failed, 0)::integer AS failed_checks,
+			       round(k.avg_latency)::integer AS avg_latency_ms,
+			       round(k.p95_latency)::integer AS p95_latency_ms
+			FROM observed o
+			FULL JOIN checks k ON k.monitor_id = o.monitor_id AND k.bucket_start = o.bucket_start
+			LEFT JOIN down d ON d.monitor_id = COALESCE(o.monitor_id, k.monitor_id)
+			    AND d.bucket_start = COALESCE(o.bucket_start, k.bucket_start)
+			""";
+
+	private static final String COLUMNS = "hour, observed_ms, down_ms, checks, failed_checks, avg_latency_ms, p95_latency_ms";
+
+	private final JdbcClient jdbc;
+
+	private final StatsProperties properties;
+
+	HourlyStats(JdbcClient jdbc, StatsProperties properties) {
+		this.jdbc = jdbc;
+		this.properties = properties;
+	}
+
+	/**
+	 * Stores the statistics of the hours that ended at least the aggregation delay ago,
+	 * at most a day of them per call. Instances that call at once take turns.
+	 * @return whether hours remain to be aggregated
+	 */
+	@Transactional
+	public boolean aggregate(Instant now) {
+		Instant until = startOfHour(now.minus(properties.aggregationDelay()));
+		Instant from = jdbc.sql("SELECT aggregated_until FROM stats_aggregation FOR UPDATE")
+			.query((rs, _) -> Optional.ofNullable(rs.getObject(1, OffsetDateTime.class)).map(OffsetDateTime::toInstant))
+			.single()
+			.or(this::firstCheckHour)
+			.orElse(until);
+		if (!from.isBefore(until)) {
+			return false;
+		}
+		Instant to = from.plus(MAX_BATCH).isBefore(until) ? from.plus(MAX_BATCH) : until;
+		jdbc.sql("INSERT INTO monitor_hourly_stats (monitor_id, " + COLUMNS + ") " + COMPUTE.formatted(MAX_COVERAGE, "")
+				+ """
+						ON CONFLICT (monitor_id, hour) DO UPDATE SET
+						    observed_ms = excluded.observed_ms, down_ms = excluded.down_ms, checks = excluded.checks,
+						    failed_checks = excluded.failed_checks, avg_latency_ms = excluded.avg_latency_ms,
+						    p95_latency_ms = excluded.p95_latency_ms
+						""")
+			.param("from", utc(from))
+			.param("to", utc(to))
+			.param("now", utc(now))
+			.update();
+		jdbc.sql("UPDATE stats_aggregation SET aggregated_until = ?").param(utc(to)).update();
+		return to.isBefore(until);
+	}
+
+	/**
+	 * Deletes old statistics, and check results past their retention once the hours that
+	 * they cover are aggregated.
+	 */
+	@Transactional
+	public void prune(Instant now) {
+		jdbc.sql("""
+				DELETE FROM check_results
+				WHERE checked_at < LEAST(:retained,
+				    COALESCE((SELECT aggregated_until FROM stats_aggregation), '-infinity') - %s)
+				""".formatted(MAX_COVERAGE))
+			.param("retained", utc(now.minus(properties.checkRetention())))
+			.update();
+		jdbc.sql("DELETE FROM monitor_hourly_stats WHERE hour < ?")
+			.param(utc(now.minus(properties.hourlyRetention())))
+			.update();
+	}
+
+	/**
+	 * The monitor's statistics from {@code from}, rounded down to the start of an hour, to
+	 * {@code now}, oldest first. Hours in which the monitor was not watched are left out.
+	 */
+	@Transactional(readOnly = true)
+	public List<HourlyStat> find(long monitorId, Instant from, Instant now) {
+		Instant start = startOfHour(from);
+		Instant aggregatedUntil = jdbc.sql("SELECT aggregated_until FROM stats_aggregation")
+			.query((rs, _) -> Optional.ofNullable(rs.getObject(1, OffsetDateTime.class)).map(OffsetDateTime::toInstant))
+			.single()
+			.filter(start::isBefore)
+			.orElse(start);
+		List<HourlyStat> stats = new ArrayList<>(jdbc
+			.sql("SELECT " + COLUMNS
+					+ " FROM monitor_hourly_stats WHERE monitor_id = ? AND hour >= ? AND hour < ? ORDER BY hour")
+			.params(monitorId, utc(start), utc(aggregatedUntil))
+			.query(HourlyStats::map)
+			.list());
+		if (aggregatedUntil.isBefore(now)) {
+			stats.addAll(jdbc
+				.sql("SELECT * FROM (" + COMPUTE.formatted(MAX_COVERAGE, "AND c.monitor_id = :monitor")
+						+ ") AS live ORDER BY hour")
+				.param("from", utc(aggregatedUntil))
+				.param("to", utc(now))
+				.param("now", utc(now))
+				.param("monitor", monitorId)
+				.query(HourlyStats::map)
+				.list());
+		}
+		return stats;
+	}
+
+	private Optional<Instant> firstCheckHour() {
+		return jdbc.sql("SELECT min(checked_at) FROM check_results")
+			.query((rs, _) -> Optional.ofNullable(rs.getObject(1, OffsetDateTime.class)).map(OffsetDateTime::toInstant))
+			.single()
+			.map(HourlyStats::startOfHour);
+	}
+
+	static Instant startOfHour(Instant instant) {
+		return instant.truncatedTo(ChronoUnit.HOURS);
+	}
+
+	private static HourlyStat map(ResultSet rs, int rowNumber) throws SQLException {
+		return new HourlyStat(rs.getObject("hour", OffsetDateTime.class).toInstant(), rs.getLong("observed_ms"),
+				rs.getLong("down_ms"), rs.getInt("checks"), rs.getInt("failed_checks"),
+				rs.getObject("avg_latency_ms", Integer.class), rs.getObject("p95_latency_ms", Integer.class));
+	}
+
+	private static OffsetDateTime utc(Instant instant) {
+		return instant.atOffset(ZoneOffset.UTC);
+	}
+
+}

@@ -39,6 +39,8 @@ application must be served over HTTPS.
 | `DELETE /api/v1/monitors/{id}` | Delete with its history |
 | `GET /api/v1/monitors/{id}/checks?limit=50&before=<time>` | Check history, newest first; pass `nextBefore` as `before` for the next page |
 | `GET /api/v1/monitors/{id}/incidents?limit=50&before=<id>` | Incidents, newest first |
+| `GET /api/v1/monitors/{id}/uptime` | Uptime over the last 24 hours, 7, 30 and 90 days |
+| `GET /api/v1/monitors/{id}/stats?from=<time>&to=<time>` | Hourly uptime, checks and latency (average, p95), up to 90 days; the last 24 hours by default |
 | `POST /api/v1/telegram/link` | Create a one-time link that connects a Telegram chat |
 | `GET /api/v1/telegram` | Whether Telegram is connected |
 | `DELETE /api/v1/telegram` | Disconnect Telegram |
@@ -138,6 +140,24 @@ A self-hosted instance may need to watch its own intranet: list the networks in
 - Alerts are written to an outbox in the transaction that changes the incident, then
   sent with retries. Delivery is at least once, and a recovery never overtakes the
   outage it ends.
+
+## Uptime and history
+
+- Uptime is the share of watched time that the monitor spent outside incidents. Each
+  check result covers the time until the next check, or until that one is a minute
+  overdue. Time that no result covers was not watched and counts neither way: pauses,
+  and the checker's own downtime, including checks discarded because our network was
+  down.
+- Downtime comes from incidents, not from single failed checks: a failure that is not
+  confirmed does not count. An incident starts at its first failure, so the time until
+  it is confirmed does.
+- Every five minutes, hours that ended at least five minutes ago are aggregated into
+  hourly statistics. Only checks started within an hour affect it, so the result is
+  final. Instances take turns, and after a stop they catch up a day at a time. Hours
+  since are computed from the check results on request.
+- Check results are kept for 30 days, hourly statistics for 400
+  (`nightjar.stats.check-retention`, `nightjar.stats.hourly-retention`). Results are
+  never deleted before the hours that they cover are aggregated.
 
 ## Telegram
 

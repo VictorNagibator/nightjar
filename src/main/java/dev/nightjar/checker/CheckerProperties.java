@@ -13,9 +13,13 @@ import org.springframework.validation.annotation.Validated;
  * @param maxConcurrency how many checks this instance runs at once
  * @param controlHosts host:port pairs used to tell an outage of a site from one of our own
  * network; empty to skip that test
+ * @param allowedNetworks networks in CIDR notation that checks may reach although they
+ * are private or otherwise refused, such as {@code 10.1.0.0/16} for a self-hosted
+ * instance that watches its own intranet
  */
 @Validated
 @ConfigurationProperties("nightjar.checker")
 record CheckerProperties(@DefaultValue("true") boolean enabled, @DefaultValue("100") @Positive int maxConcurrency,
-		@DefaultValue({ "one.one.one.one:443", "dns.google:443" }) List<String> controlHosts) {
+		@DefaultValue({ "one.one.one.one:443", "dns.google:443" }) List<String> controlHosts,
+		@DefaultValue List<String> allowedNetworks) {
 }

@@ -10,16 +10,21 @@ import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.nightjar.monitor.CheckMethod;
 import dev.nightjar.monitor.CheckTarget;
+import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,19 +36,29 @@ class HttpCheckerTests {
 
 	private final CountDownLatch testFinished = new CountDownLatch(1);
 
-	private final HttpChecker checker = new HttpChecker(new SystemDefaultDnsResolver() {
+	/** Test servers listen on loopback, which checks may not reach by default. */
+	private static final AddressPolicy LOOPBACK_ALLOWED = new AddressPolicy(List.of("127.0.0.0/8", "::1/128"));
+
+	/** Resolves IP literals as usual and the names below as stated. */
+	private final DnsResolver resolver = new SystemDefaultDnsResolver() {
 		@Override
 		public InetAddress[] resolve(String host) throws UnknownHostException {
 			return switch (host) {
+				case "site.test" -> new InetAddress[] { LOOPBACK };
+				case "intranet.test" -> new InetAddress[] { InetAddress.getByName("10.0.0.1") };
 				case "unknown.test" -> throw new UnknownHostException(host);
 				case "slow-dns.test" -> {
 					awaitUninterruptibly();
 					yield new InetAddress[] { LOOPBACK };
 				}
-				default -> new InetAddress[] { LOOPBACK };
+				default -> super.resolve(host);
 			};
 		}
-	}, 4, Clock.systemUTC());
+	};
+
+	private final HttpChecker checker = new HttpChecker(resolver, LOOPBACK_ALLOWED, 4, Clock.systemUTC());
+
+	private final AtomicInteger requests = new AtomicInteger();
 
 	private HttpServer server;
 
@@ -54,6 +69,7 @@ class HttpCheckerTests {
 		respond("/broken", 500, null);
 		respond("/moved", 302, "/ok");
 		respond("/loop", 302, "/loop");
+		respond("/to-metadata", 302, "http://169.254.169.254/latest/meta-data/");
 		server.start();
 	}
 
@@ -92,6 +108,30 @@ class HttpCheckerTests {
 	@Test
 	void givesUpOnRedirectLoop() throws Exception {
 		assertThat(check("/loop", 200).errorType()).isEqualTo(CheckError.OTHER);
+	}
+
+	@Test
+	void refusesLoopbackUnlessAllowed() throws Exception {
+		try (HttpChecker strict = new HttpChecker(resolver, new AddressPolicy(List.of()), 4, Clock.systemUTC())) {
+			String url = "http://site.test:" + server.getAddress().getPort() + "/ok";
+
+			CheckResult result = strict.check(new CheckTarget(1, url, CheckMethod.GET, 5_000, 200));
+
+			assertThat(result.errorType()).isEqualTo(CheckError.FORBIDDEN_ADDRESS);
+			assertThat(requests).hasValue(0);
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "http://10.0.0.1/", "http://169.254.169.254/latest/meta-data/", "http://[fd00::1]/",
+			"http://[::ffff:192.168.0.1]/", "http://[64:ff9b::a00:1]/", "http://0.0.0.0/", "http://intranet.test/" })
+	void refusesForbiddenAddresses(String url) throws Exception {
+		assertThat(checkUrl(url, 5_000).errorType()).isEqualTo(CheckError.FORBIDDEN_ADDRESS);
+	}
+
+	@Test
+	void refusesRedirectToForbiddenAddress() throws Exception {
+		assertThat(check("/to-metadata", 200).errorType()).isEqualTo(CheckError.FORBIDDEN_ADDRESS);
 	}
 
 	@Test
@@ -158,6 +198,7 @@ class HttpCheckerTests {
 
 	private void respond(String path, int status, String location) {
 		server.createContext(path, exchange -> {
+			requests.incrementAndGet();
 			if (location != null) {
 				exchange.getResponseHeaders().add("Location", location);
 			}

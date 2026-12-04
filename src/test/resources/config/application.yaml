@@ -5,5 +5,7 @@ nightjar:
     enabled: false
   checker:
     control-hosts: []
+    # Test servers listen on loopback.
+    allowed-networks: [127.0.0.0/8, "::1/128"]
   telegram:
     token: ""

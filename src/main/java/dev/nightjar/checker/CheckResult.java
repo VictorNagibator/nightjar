@@ -26,6 +26,7 @@ record CheckResult(Instant checkedAt, boolean success, Integer httpStatus, Integ
 			case CONNECT -> "Connection failed";
 			case TLS -> "TLS error";
 			case UNEXPECTED_STATUS -> "Unexpected HTTP status " + httpStatus;
+			case FORBIDDEN_ADDRESS -> "The host resolves to a private or reserved address";
 			case OTHER -> "Request failed";
 		};
 	}

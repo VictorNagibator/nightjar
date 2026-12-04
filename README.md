@@ -3,7 +3,8 @@
 Uptime monitoring for websites and APIs, named after a bird that is awake while
 everyone else sleeps. Work in progress: monitors are managed through a REST API
 and checked on schedule; outages become incidents and Telegram alerts. Each user signs
-in and sees only their own monitors. Protection against SSRF is next.
+in and sees only their own monitors, and checks cannot be turned against our own
+network. Rate limits are next.
 
 **Stack:** Java 25, Spring Boot 4.1, Spring Security, PostgreSQL 18, Flyway,
 Spring Modulith (module boundary tests), Testcontainers.
@@ -86,6 +87,24 @@ curl -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: applicatio
 - A result is discarded if the monitor was changed or paused during the check.
 
 Set `nightjar.checker.enabled=false` to run an instance without scheduled checks.
+
+## Protection against SSRF
+
+Anyone can make the checker send requests, so it must not reach what lies behind it:
+the database, the cloud metadata service at `169.254.169.254`, other internal hosts.
+
+- The address is checked when the socket connects, after the DNS lookup. This covers
+  IP literals, names that resolve to private addresses, every redirect, and DNS
+  rebinding: the connection goes to exactly the address that was checked.
+- IPv4: every special-purpose block that is not globally reachable is refused
+  (RFC 6890): private, loopback, link-local, carrier-grade NAT, multicast, reserved.
+- IPv6: only global unicast (`2000::/3`) is allowed, minus Teredo, 6to4 and
+  documentation ranges. This also refuses IPv4-mapped and NAT64 forms of private
+  addresses. Sites reachable only through NAT64 cannot be monitored.
+- Such a check fails with `FORBIDDEN_ADDRESS`, without a connection attempt.
+
+A self-hosted instance may need to watch its own intranet: list the networks in
+`nightjar.checker.allowed-networks`, for example `10.1.0.0/16`.
 
 ## Outages and alerts
 

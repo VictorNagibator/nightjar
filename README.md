@@ -106,6 +106,12 @@ the database, the cloud metadata service at `169.254.169.254`, other internal ho
 A self-hosted instance may need to watch its own intranet: list the networks in
 `nightjar.checker.allowed-networks`, for example `10.1.0.0/16`.
 
+## Limits
+
+- A user may have up to 50 monitors (`nightjar.monitors.max-per-user`). With the
+  minimum interval of a minute, this also bounds how many requests one account can
+  make the checker send.
+
 ## Outages and alerts
 
 - A monitor goes down after three failures in a row, rechecked every 15 seconds, and

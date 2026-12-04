@@ -22,6 +22,15 @@ interface MonitorRepository extends JpaRepository<Monitor, Long> {
 
 	boolean existsByIdAndUserId(long id, long userId);
 
+	long countByUserId(long userId);
+
+	/**
+	 * Locks the owner's row, so that concurrent creations by one user run one after
+	 * another. NO KEY: inserts that reference the user are not blocked.
+	 */
+	@Query(value = "SELECT id FROM users WHERE id = :userId FOR NO KEY UPDATE", nativeQuery = true)
+	Long lockOwner(long userId);
+
 	/** Locks the row: the scheduler updates the same one concurrently. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from Monitor m where m.id = :id and m.userId = :userId")

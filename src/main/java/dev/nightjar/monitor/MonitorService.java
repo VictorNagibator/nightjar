@@ -18,14 +18,23 @@ class MonitorService {
 
 	private final ApplicationEventPublisher events;
 
-	MonitorService(MonitorRepository monitors, Clock clock, ApplicationEventPublisher events) {
+	private final MonitorProperties properties;
+
+	MonitorService(MonitorRepository monitors, Clock clock, ApplicationEventPublisher events,
+			MonitorProperties properties) {
 		this.monitors = monitors;
 		this.clock = clock;
 		this.events = events;
+		this.properties = properties;
 	}
 
 	@Transactional
 	Monitor create(long userId, MonitorSettings settings) {
+		// Without the lock, parallel requests could all see room for one more.
+		monitors.lockOwner(userId);
+		if (monitors.countByUserId(userId) >= properties.maxPerUser()) {
+			throw new MonitorLimitExceededException(properties.maxPerUser());
+		}
 		return monitors.save(new Monitor(userId, settings, clock.instant()));
 	}
 

@@ -143,6 +143,21 @@ class MonitorApiTests {
 		mvc.perform(get("/api/v1/monitors")).andExpect(jsonPath("$.page.totalElements").value(0));
 	}
 
+	@Test
+	void limitsMonitorsPerUser() throws Exception {
+		long userId = jdbc.sql("SELECT id FROM users WHERE email = 'user@example.com'").query(Long.class).single();
+		for (int i = 0; i < 49; i++) {
+			jdbc.sql("INSERT INTO monitors (user_id, name, url) VALUES (?, 'Filler', 'https://example.com')")
+				.param(userId)
+				.update();
+		}
+
+		create();
+		mvc.perform(post("/api/v1/monitors").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
+			.andExpect(status().isConflict())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+	}
+
 	private String create() throws Exception {
 		return mvc.perform(post("/api/v1/monitors").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
 			.andExpect(status().isCreated())

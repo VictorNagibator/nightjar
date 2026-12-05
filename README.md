@@ -42,6 +42,17 @@ an account. The first build downloads dependencies and takes a few minutes. Data
 `docker compose down -v`. To get Telegram alerts, set `NIGHTJAR_TELEGRAM_TOKEN`
 first (see [Telegram](#telegram)).
 
+To see the pages with 90 days of history instead of starting empty, load the demo
+data once the application is up:
+
+```sh
+docker compose exec -T postgres psql -U nightjar -d nightjar -v ON_ERROR_STOP=1 < scripts/demo-data.sql
+```
+
+Then sign in as `demo@nightjar.local` with the password `demo-password`; the public
+status page is at http://localhost:8080/status/demo. The history is generated, but
+from then on the eight demo monitors are checked for real.
+
 ## Architecture
 
 ```

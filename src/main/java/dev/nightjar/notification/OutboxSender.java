@@ -33,9 +33,13 @@ class OutboxSender {
 
 	private final TelegramLinks links;
 
+	private final NotificationMetrics metrics;
+
 	private final Clock clock;
 
-	OutboxSender(Outbox outbox, TelegramClient telegram, TelegramLinks links, Clock clock) {
+	OutboxSender(Outbox outbox, TelegramClient telegram, TelegramLinks links, NotificationMetrics metrics,
+			Clock clock) {
+		this.metrics = metrics;
 		this.outbox = outbox;
 		this.telegram = telegram;
 		this.links = links;
@@ -57,6 +61,7 @@ class OutboxSender {
 	private boolean send(Delivery delivery) {
 		if (delivery.chatId() == null) {
 			outbox.markFailed(delivery.id(), "Telegram was disconnected");
+			metrics.failed();
 			return true;
 		}
 		try {
@@ -66,6 +71,7 @@ class OutboxSender {
 			return handleFailure(delivery, ex);
 		}
 		outbox.markSent(delivery.id());
+		metrics.sent();
 		return true;
 	}
 
@@ -77,14 +83,17 @@ class OutboxSender {
 			// The user blocked the bot.
 			links.unlinkChat(delivery.chatId());
 			outbox.markFailed(delivery.id(), ex.getMessage());
+			metrics.failed();
 			return true;
 		}
 		if (ex.code() == 400 || delivery.createdAt().plus(MAX_AGE).isBefore(now)) {
 			outbox.markFailed(delivery.id(), ex.getMessage());
+			metrics.failed();
 			return true;
 		}
 		Duration delay = ex.retryAfter() != null ? ex.retryAfter() : backoff(delivery.attempts());
 		outbox.retryAt(delivery.id(), now.plus(delay), ex.getMessage());
+		metrics.retried();
 		return false;
 	}
 

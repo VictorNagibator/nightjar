@@ -1,5 +1,6 @@
 package dev.nightjar.checker;
 
+import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -28,6 +29,8 @@ class CheckScheduler {
 
 	private final Connectivity connectivity;
 
+	private final CheckMetrics metrics;
+
 	private final boolean enabled;
 
 	private final Semaphore slots;
@@ -35,7 +38,8 @@ class CheckScheduler {
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
 	CheckScheduler(Monitors monitors, HttpChecker checker, CheckHistory history, Connectivity connectivity,
-			CheckerProperties properties) {
+			CheckMetrics metrics, CheckerProperties properties) {
+		this.metrics = metrics;
 		this.monitors = monitors;
 		this.checker = checker;
 		this.history = history;
@@ -72,16 +76,21 @@ class CheckScheduler {
 	}
 
 	private void run(CheckTarget target) {
+		metrics.started();
 		try {
+			long start = System.nanoTime();
 			// No transaction during the request: slow sites must not hold connections.
 			CheckResult result = checker.check(target);
+			Duration duration = Duration.ofNanos(System.nanoTime() - start);
 			// Any response proves that our network works.
 			if (!result.success() && result.httpStatus() == null && !connectivity.isOnline()) {
 				log.warn("Discarding failed check of monitor {}: control hosts are unreachable too",
 						target.monitorId());
+				metrics.record("discarded", result.errorType(), duration);
 				return;
 			}
 			history.record(target, result);
+			metrics.record(result.success() ? "success" : "failure", result.errorType(), duration);
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
@@ -90,6 +99,7 @@ class CheckScheduler {
 			log.error("Could not complete the check of monitor {}", target.monitorId(), ex);
 		}
 		finally {
+			metrics.finished();
 			slots.release();
 		}
 	}

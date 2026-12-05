@@ -6,10 +6,10 @@ FROM eclipse-temurin:25-jdk AS build
 WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-COPY src src
+COPY app app
 # Tests need Docker for Testcontainers; run them with ./mvnw verify instead.
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -q -B package -DskipTests \
-	&& java -Djarmode=tools -jar target/nightjar-*.jar extract --layers --launcher --destination extracted
+	&& java -Djarmode=tools -jar app/target/nightjar-app-*.jar extract --layers --launcher --destination extracted
 
 FROM eclipse-temurin:25-jre
 RUN useradd --system --uid 10001 --no-create-home nightjar

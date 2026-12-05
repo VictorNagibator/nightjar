@@ -279,3 +279,7 @@ Create a bot with [@BotFather](https://t.me/BotFather) and pass its token as
 
 Telegram allows one receiver per bot: with several instances, set
 `nightjar.telegram.poll-updates=false` on all but one. All of them send alerts.
+
+## License
+
+[MIT](LICENSE) © 2026 Viktor Donskoi

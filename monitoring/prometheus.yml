@@ -1,4 +1,5 @@
-# Scrapes the application's actuator port inside the compose network.
+# Scrapes the actuator port of every instance inside the compose network. DNS finds
+# them all, also when a service is scaled to several containers.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -6,5 +7,16 @@ global:
 scrape_configs:
   - job_name: nightjar
     metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: ["app:8081"]
+    dns_sd_configs:
+      - names: [app]
+        type: A
+        port: 8081
+        refresh_interval: 30s
+
+  - job_name: nightjar-checker
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: [checker]
+        type: A
+        port: 8081
+        refresh_interval: 30s

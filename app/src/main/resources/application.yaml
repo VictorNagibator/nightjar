@@ -10,6 +10,17 @@ spring:
   session:
     jdbc:
       initialize-schema: never
+  # Used only with nightjar.checks.transport=kafka.
+  kafka:
+    producer:
+      properties:
+        # Fail fast when Kafka is down, rather than hold up the claiming of checks.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      # Reports sent while no instance was running are still stored.
+      auto-offset-reset: earliest
   jpa:
     open-in-view: false
     hibernate:
@@ -50,3 +61,8 @@ management:
 nightjar:
   telegram:
     token: ${NIGHTJAR_TELEGRAM_TOKEN:}
+
+logging:
+  level:
+    # Kafka clients log their whole configuration at INFO.
+    org.apache.kafka: warn

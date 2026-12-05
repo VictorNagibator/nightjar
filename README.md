@@ -135,7 +135,7 @@ curl -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: applicatio
 - Redirects are followed unless the expected status is itself 3xx.
 - A result is discarded if the monitor was changed or paused during the check.
 
-Set `nightjar.checker.enabled=false` to run an instance without scheduled checks.
+Set `nightjar.checks.enabled=false` to run an instance without scheduled checks.
 
 ## Protection against SSRF
 

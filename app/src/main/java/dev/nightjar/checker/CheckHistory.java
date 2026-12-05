@@ -32,7 +32,8 @@ class CheckHistory {
 
 	/**
 	 * How long past its next scheduled check a result still counts as watching the
-	 * monitor: checks start up to a second late, later still when all slots are busy.
+	 * monitor: checks start up to a second late, later still when all slots are busy or,
+	 * with checker services, while the request waits in Kafka (30 seconds at most).
 	 */
 	static final Duration COVERAGE_GRACE = Duration.ofMinutes(1);
 
@@ -44,6 +45,10 @@ class CheckHistory {
 	 */
 	@Transactional
 	public void record(CheckTarget target, CheckResult result) {
+		if (known(target.monitorId(), result.checkedAt())) {
+			// The same report, delivered again.
+			return;
+		}
 		Optional<Instant> nextCheckAt = monitors.recordOutcome(target,
 				new CheckOutcome(result.checkedAt(), result.describeFailure()));
 		if (nextCheckAt.isEmpty()) {
@@ -69,6 +74,13 @@ class CheckHistory {
 			.param("latency", result.latencyMs(), Types.INTEGER)
 			.param("error", result.errorType() != null ? result.errorType().name() : null, Types.VARCHAR)
 			.update();
+	}
+
+	private boolean known(long monitorId, Instant checkedAt) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM check_results WHERE monitor_id = ? AND checked_at = ?)")
+			.params(monitorId, utc(checkedAt))
+			.query(Boolean.class)
+			.single();
 	}
 
 	/** Newest first, strictly older than {@code before}. */

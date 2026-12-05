@@ -102,7 +102,10 @@ public final class CheckRunner implements AutoCloseable {
 		}
 	}
 
-	/** Lets running checks finish, so that a deployment does not lose their results. */
+	/**
+	 * Waits for running checks to finish and hand over their results; may be called more
+	 * than once.
+	 */
 	@Override
 	public void close() throws InterruptedException {
 		executor.shutdown();

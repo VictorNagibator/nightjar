@@ -3,15 +3,14 @@ package dev.nightjar.checker;
 import java.util.concurrent.TimeUnit;
 
 import dev.nightjar.engine.CheckRunner;
-import dev.nightjar.engine.CheckerProperties;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.monitor.Monitors;
 
+import jakarta.annotation.PreDestroy;
+
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
 
 /** Claims due monitors and checks them in this instance. */
-@Component
 class CheckScheduler {
 
 	private final Monitors monitors;
@@ -22,11 +21,11 @@ class CheckScheduler {
 
 	private final boolean enabled;
 
-	CheckScheduler(Monitors monitors, CheckRunner runner, CheckHistory history, CheckerProperties properties) {
+	CheckScheduler(Monitors monitors, CheckRunner runner, CheckHistory history, boolean enabled) {
 		this.monitors = monitors;
 		this.runner = runner;
 		this.history = history;
-		this.enabled = properties.enabled();
+		this.enabled = enabled;
 	}
 
 	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)
@@ -54,6 +53,15 @@ class CheckScheduler {
 		finally {
 			runner.release(free - started);
 		}
+	}
+
+	/**
+	 * Lets running checks finish and store their results before the database goes away,
+	 * so that a deployment does not lose them.
+	 */
+	@PreDestroy
+	void stop() throws InterruptedException {
+		runner.close();
 	}
 
 }

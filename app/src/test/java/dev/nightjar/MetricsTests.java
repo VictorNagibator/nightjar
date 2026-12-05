@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * export no metrics unless asked to.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = "nightjar.checker.enabled=false")
+		properties = "nightjar.checks.enabled=false")
 @AutoConfigureMetrics
 @Import(TestcontainersConfiguration.class)
 class MetricsTests {

@@ -1,5 +1,7 @@
 # Nightjar
 
+[![CI](https://github.com/VictorNagibator/nightjar/actions/workflows/ci.yml/badge.svg)](https://github.com/VictorNagibator/nightjar/actions/workflows/ci.yml)
+
 Uptime monitoring for websites and APIs, named after a bird that is awake while
 everyone else sleeps. Monitors are managed in the browser or through a REST API and
 checked on schedule; outages become incidents and Telegram alerts, and public status

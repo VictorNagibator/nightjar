@@ -1,0 +1,10 @@
+# Scrapes the application's actuator port inside the compose network.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: nightjar
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["app:8081"]

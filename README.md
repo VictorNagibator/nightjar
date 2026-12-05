@@ -51,7 +51,7 @@ Requires JDK 25 and Docker.
 ```
 
 Open http://localhost:8080 and create an account. Health check:
-http://localhost:8080/actuator/health
+http://localhost:8080/readyz
 
 `spring-boot:run` enables the `dev` profile: it listens only on localhost and sends
 the session cookie over plain HTTP. Elsewhere the cookie is marked `Secure`, so the
@@ -109,7 +109,7 @@ With curl, keep the cookies in a jar and copy the token into the header:
 ```sh
 jar=$(mktemp)
 xsrf() { awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar"; }
-curl -s -c "$jar" -o /dev/null http://localhost:8080/actuator/health
+curl -s -c "$jar" -o /dev/null http://localhost:8080/livez
 
 curl -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: application/json' \
   -d '{"email": "me@example.com", "password": "a long passphrase"}' \
@@ -239,9 +239,37 @@ The image from the `Dockerfile` runs as an unprivileged user and needs:
   the proxy arrives from one, free to claim any address.
 - Optionally `NIGHTJAR_TELEGRAM_TOKEN`.
 
-Liveness and readiness probes are at `/actuator/health/liveness` and `/readiness`.
+Liveness and readiness probes are at `/livez` and `/readyz`. Actuator listens on its
+own port, 8081, which must stay unpublished: Prometheus scrapes
+`/actuator/prometheus` there without credentials.
+
 Several instances can share one database: checks, aggregation and rate limits that
 matter (logins, registrations) are coordinated in PostgreSQL.
+
+## Metrics
+
+Prometheus scrapes the application, and Grafana shows a ready-made dashboard:
+
+```sh
+docker compose --profile app --profile monitoring up --build
+```
+
+Grafana is at http://localhost:3000 (read-only without signing in), Prometheus at
+http://localhost:9090. Besides the standard JVM, HTTP and connection pool metrics,
+the application reports its own:
+
+| Metric | What it shows |
+| --- | --- |
+| `nightjar_checks_seconds` | Duration of checks, a histogram by `result` (success, failure, discarded) and `error` (TIMEOUT, DNS, …) |
+| `nightjar_checks_active`, `_capacity` | Checks running at once, and how many an instance allows |
+| `nightjar_monitors` | Monitors by `status`: up, down, pending, paused |
+| `nightjar_incidents_total`, `nightjar_incidents_open` | Incidents opened and recovered; incidents open now |
+| `nightjar_notifications_total`, `_pending` | Telegram deliveries by `result`; alerts waiting |
+
+Tags have only a few values each: monitors and users are never told apart, which would
+make a series of each. The counts of monitors, open incidents and waiting alerts come
+from the database every 30 seconds, so every instance reports the same: the dashboard
+takes their maximum, not their sum.
 
 ## Telegram
 

@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,6 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 /** What the monitor module offers to other modules. */
 @Component
 public class Monitors {
+
+	private static final Comparator<MonitorState> BY_NAME = Comparator
+		.comparing(MonitorState::name, String.CASE_INSENSITIVE_ORDER)
+		.thenComparingLong(MonitorState::id);
 
 	private final JdbcClient jdbc;
 
@@ -75,6 +81,21 @@ public class Monitors {
 		}
 		monitor.recordCheck(outcome, clock.instant()).ifPresent(events::publishEvent);
 		return Optional.of(monitor.getNextCheckAt());
+	}
+
+	/** The user's monitors, by name. */
+	@Transactional(readOnly = true)
+	public List<MonitorState> findOwned(long userId) {
+		return repository.findByUserId(userId).stream().map(MonitorState::of).sorted(BY_NAME).toList();
+	}
+
+	/** Those of the given monitors that belong to the user, by name; others are left out. */
+	@Transactional(readOnly = true)
+	public List<MonitorState> findOwned(long userId, Collection<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		return repository.findByUserIdAndIdIn(userId, ids).stream().map(MonitorState::of).sorted(BY_NAME).toList();
 	}
 
 	/** Responds with 404 unless the monitor exists and belongs to the user. */

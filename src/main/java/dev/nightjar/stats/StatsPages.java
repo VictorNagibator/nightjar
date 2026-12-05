@@ -22,9 +22,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 @PageController
 class StatsPages {
 
-	/** A bucket with at least this share of downtime is shown as critical. */
-	private static final double CRITICAL_SHARE = 0.05;
-
 	private final HourlyStats stats;
 
 	private final Monitors monitors;
@@ -210,13 +207,7 @@ class StatsPages {
 
 		/** good, warning or critical; none if the monitor was not watched. */
 		public String level() {
-			if (observedMs == 0) {
-				return "none";
-			}
-			if (downMs == 0) {
-				return "good";
-			}
-			return (double) downMs / observedMs < CRITICAL_SHARE ? "warning" : "critical";
+			return UptimeHistory.Level.of(observedMs, downMs);
 		}
 
 		public String downtimeText() {

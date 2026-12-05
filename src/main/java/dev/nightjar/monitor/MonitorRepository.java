@@ -1,5 +1,7 @@
 package dev.nightjar.monitor;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -17,6 +19,10 @@ import org.springframework.data.jpa.repository.Query;
 interface MonitorRepository extends JpaRepository<Monitor, Long> {
 
 	Page<Monitor> findByUserId(long userId, Pageable pageable);
+
+	List<Monitor> findByUserId(long userId);
+
+	List<Monitor> findByUserIdAndIdIn(long userId, Collection<Long> ids);
 
 	Optional<Monitor> findByIdAndUserId(long id, long userId);
 

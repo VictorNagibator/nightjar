@@ -321,7 +321,7 @@ ready-made dashboard:
 docker compose --profile app --profile monitoring up
 ```
 
-![Grafana dashboard: monitors and incidents, checks per minute, check duration and failures by cause](docs/screenshots/grafana.png)
+![Grafana dashboard: monitors and incidents, checks per minute, check duration, failures by cause, checker saturation, check requests and Kafka backlog](docs/screenshots/grafana.png)
 
 Grafana is at http://localhost:3000 (read-only without signing in), Prometheus at
 http://localhost:9090. Besides the standard JVM, HTTP and connection pool metrics,

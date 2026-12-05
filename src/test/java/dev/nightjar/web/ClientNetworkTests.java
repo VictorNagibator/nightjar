@@ -1,4 +1,4 @@
-package dev.nightjar.user;
+package dev.nightjar.web;
 
 import org.junit.jupiter.api.Test;
 

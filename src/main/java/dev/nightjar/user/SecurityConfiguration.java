@@ -3,6 +3,7 @@ package dev.nightjar.user;
 import java.io.IOException;
 import java.time.Clock;
 
+import dev.nightjar.web.ContentSecurityPolicy;
 import dev.nightjar.web.Htmx;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -84,10 +85,8 @@ class SecurityConfiguration {
 			.defaultAuthenticationEntryPointFor(SecurityConfiguration::sendToLoginPage, AnyRequestMatcher.INSTANCE)
 			.accessDeniedHandler((request, response, ex) -> problems.send(request, response,
 					HttpStatus.FORBIDDEN, ex.getMessage())));
-		// No inline scripts or styles anywhere, so that injected markup cannot run.
-		http.headers((headers) -> headers.contentSecurityPolicy((csp) -> csp.policyDirectives(
-				"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-						+ "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")));
+		http.headers((headers) -> headers
+			.contentSecurityPolicy((csp) -> csp.policyDirectives(ContentSecurityPolicy.DIRECTIVES)));
 		// An API client repeats the request itself; saving it would only create sessions.
 		http.requestCache((cache) -> cache.requestCache(new NullRequestCache()));
 		return http.build();

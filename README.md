@@ -9,9 +9,9 @@ pages show uptime to anyone. Each user signs in and sees only their own monitors
 checks cannot be turned against our own network, and limits keep one account from
 overloading anyone.
 
-**Stack:** Java 25, Spring Boot 4.1, Spring Security, PostgreSQL 18, Flyway,
+**Stack:** Java 25, Spring Boot 4.1, Spring Security, PostgreSQL 18, Flyway, Kafka,
 Spring Modulith (module boundary tests), Testcontainers; Thymeleaf, htmx and Chart.js
-for the pages.
+for the pages; Prometheus and Grafana.
 
 ![Monitor list](docs/screenshots/monitors.png)
 
@@ -36,18 +36,55 @@ Requires only Docker:
 docker compose --profile app up --build
 ```
 
-Open http://localhost:8080 and create an account. The first build downloads
-dependencies and takes a few minutes. Data stays in a Docker volume until
+This starts the web application, a checker service, Kafka between them and
+PostgreSQL (see [Architecture](#architecture)). Open http://localhost:8080 and create
+an account. The first build downloads dependencies and takes a few minutes. Data stays in a Docker volume until
 `docker compose down -v`. To get Telegram alerts, set `NIGHTJAR_TELEGRAM_TOKEN`
 first (see [Telegram](#telegram)).
+
+## Architecture
+
+```
+            browser, REST API, status pages
+                          │
+                ┌─────────▼─────────┐        ┌────────────┐
+                │        app        │◄──────►│ PostgreSQL │
+                │  claims due       │        └────────────┘
+                │  monitors, stores │
+                │  results          │
+                └──┬─────────────▲──┘
+     check-requests│             │check-reports
+                ┌──▼─────────────┴──┐
+                │       Kafka       │
+                └──┬─────────────▲──┘
+                ┌──▼─────────────┴──┐
+                │ checker × N       │──────► monitored sites
+                │ no database       │
+                └───────────────────┘
+```
+
+| Module | What it is |
+| --- | --- |
+| `app` | The web application: pages, API, monitors, incidents, alerts, status pages. Claims due monitors and stores the results. |
+| `checker` | A checker service: takes requests from Kafka, checks the sites and reports back. |
+| `check-engine` | The library both use to check a site: HTTP client, SSRF protection, metrics, message format. |
+
+The component that connects to addresses users choose has no database credentials
+and no other secrets: should someone find a way around the [SSRF
+protection](#protection-against-ssrf), there is little to reach. Checkers scale
+independently of the web application; Kafka spreads requests among them.
+
+Kafka is optional. With `nightjar.checks.transport=local`, the default, the web
+application checks the monitors itself, which is how it runs in development and in
+most tests.
 
 ## Development
 
 Requires JDK 25 and Docker.
 
 ```sh
-./mvnw spring-boot:run   # starts PostgreSQL from compose.yaml automatically
-./mvnw verify            # tests run against PostgreSQL in Testcontainers
+./mvnw spring-boot:run   # the web application; starts PostgreSQL from compose.yaml
+./mvnw verify            # tests use PostgreSQL and Kafka in Testcontainers
 ```
 
 Open http://localhost:8080 and create an account. Health check:
@@ -127,9 +164,17 @@ curl -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: applicatio
 
 - Every second each instance claims due monitors with `FOR UPDATE SKIP LOCKED`, so
   several instances share the work without coordination.
-- An instance claims only as many monitors as it has free slots
+- Checked locally, an instance claims only as many monitors as it has free slots
   (`nightjar.checker.max-concurrency`, 100 by default). Each check runs on a virtual
   thread, outside any transaction.
+- With Kafka, an instance claims up to `nightjar.checks.batch-size` monitors (500)
+  and sends a request for each, keyed by monitor, so that the reports of one monitor
+  stay in order. A checker takes a request when it has a free slot. Requests older
+  than `nightjar.checks.queue-timeout` (30 seconds) are skipped: the monitor will be
+  due again soon, and checking a backlog late would only show stale results.
+- Delivery is at most once, like a check whose instance dies: a lost request leaves a
+  gap that shows as unwatched time, never a made-up outage. A report delivered twice
+  is stored once.
 - The monitor's timeout covers the whole exchange: DNS, connection, TLS, redirects and
   response headers. The body is never read.
 - Redirects are followed unless the expected status is itself 3xx.
@@ -228,7 +273,9 @@ nothing else about the monitor or the owner is.
 
 ## Running in production
 
-The image from the `Dockerfile` runs as an unprivileged user and needs:
+The `Dockerfile` builds either application, the web application by default and the
+checker with `--build-arg MODULE=checker`. Both run as an unprivileged user. The web
+application needs:
 
 - `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` for PostgreSQL; Flyway creates
   the schema on start.
@@ -238,9 +285,12 @@ The image from the `Dockerfile` runs as an unprivileged user and needs:
   header is trusted from any private address, and in Docker a client that bypasses
   the proxy arrives from one, free to claim any address.
 - Optionally `NIGHTJAR_TELEGRAM_TOKEN`.
+- For checker services: `NIGHTJAR_CHECKS_TRANSPORT=kafka` and
+  `SPRING_KAFKA_BOOTSTRAP_SERVERS`, which a checker needs as well. Topics are created
+  with 6 partitions (`nightjar.checks.partitions`), enough for 6 checkers.
 
 Liveness and readiness probes are at `/livez` and `/readyz`. Actuator listens on its
-own port, 8081, which must stay unpublished: Prometheus scrapes
+own port, 8081 in both applications, which must stay unpublished: Prometheus scrapes
 `/actuator/prometheus` there without credentials.
 
 Several instances can share one database: checks, aggregation and rate limits that
@@ -248,7 +298,8 @@ matter (logins, registrations) are coordinated in PostgreSQL.
 
 ## Metrics
 
-Prometheus scrapes the application, and Grafana shows a ready-made dashboard:
+Prometheus scrapes the web application and every checker, and Grafana shows a
+ready-made dashboard:
 
 ```sh
 docker compose --profile app --profile monitoring up --build
@@ -264,6 +315,8 @@ the application reports its own:
 | --- | --- |
 | `nightjar_checks_seconds` | Duration of checks, a histogram by `result` (success, failure, discarded) and `error` (TIMEOUT, DNS, …) |
 | `nightjar_checks_active`, `_capacity` | Checks running at once, and how many an instance allows |
+| `nightjar_checks_requests_total`, `nightjar_checks_expired_total` | With Kafka: requests sent by `result` (sent, failed); requests skipped past their deadline |
+| `kafka_consumer_fetch_manager_records_lag_max` | With Kafka: messages waiting for the checkers (`job="nightjar-checker"`) and for the application |
 | `nightjar_monitors` | Monitors by `status`: up, down, pending, paused |
 | `nightjar_incidents_total`, `nightjar_incidents_open` | Incidents opened and recovered; incidents open now |
 | `nightjar_notifications_total`, `_pending` | Telegram deliveries by `result`; alerts waiting |

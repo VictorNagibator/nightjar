@@ -17,5 +17,25 @@ services:
       timeout: 3s
       retries: 10
 
+  # The application itself, for trying it out without a JDK:
+  #   docker compose --profile app up --build
+  # spring-boot:run leaves it alone: it starts only the services without a profile.
+  app:
+    profiles: [app]
+    build: .
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/nightjar
+      SPRING_DATASOURCE_USERNAME: nightjar
+      SPRING_DATASOURCE_PASSWORD: nightjar
+      # Served over plain HTTP on localhost, where a Secure cookie may not come back.
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
+      NIGHTJAR_TELEGRAM_TOKEN: ${NIGHTJAR_TELEGRAM_TOKEN:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres-data:

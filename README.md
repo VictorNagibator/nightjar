@@ -33,13 +33,15 @@ for the pages; Prometheus and Grafana.
 Requires only Docker:
 
 ```sh
-docker compose --profile app up --build
+docker compose --profile app up
 ```
 
 This starts the web application, a checker service, Kafka between them and
-PostgreSQL (see [Architecture](#architecture)). Open http://localhost:8080 and create
-an account. The first build downloads dependencies and takes a few minutes. Data stays in a Docker volume until
-`docker compose down -v`. To get Telegram alerts, set `NIGHTJAR_TELEGRAM_TOKEN`
+PostgreSQL (see [Architecture](#architecture)), using the images of the [latest
+release](https://github.com/VictorNagibator/nightjar/releases/latest). Open
+http://localhost:8080 and create an account. Add `--build` to build the code of your
+checkout instead; the first build takes a few minutes. Data stays in a Docker volume
+until `docker compose down -v`. To get Telegram alerts, set `NIGHTJAR_TELEGRAM_TOKEN`
 first (see [Telegram](#telegram)).
 
 To see the pages with 90 days of history instead of starting empty, load the demo
@@ -284,8 +286,11 @@ nothing else about the monitor or the owner is.
 
 ## Running in production
 
-The `Dockerfile` builds either application, the web application by default and the
-checker with `--build-arg MODULE=checker`. Both run as an unprivileged user. The web
+Each release publishes both applications as images for amd64 and arm64:
+`ghcr.io/victornagibator/nightjar-app` and `ghcr.io/victornagibator/nightjar-checker`,
+tagged with the version (`1.0.0`, `1.0`, `1`) and `latest`. The `Dockerfile` builds
+either one, the web application by default and the checker with
+`--build-arg MODULE=checker`. Both run as an unprivileged user. The web
 application needs:
 
 - `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` for PostgreSQL; Flyway creates
@@ -313,7 +318,7 @@ Prometheus scrapes the web application and every checker, and Grafana shows a
 ready-made dashboard:
 
 ```sh
-docker compose --profile app --profile monitoring up --build
+docker compose --profile app --profile monitoring up
 ```
 
 ![Grafana dashboard: monitors and incidents, checks per minute, check duration and failures by cause](docs/screenshots/grafana.png)

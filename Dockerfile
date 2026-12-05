@@ -6,8 +6,9 @@
 ARG MODULE=app
 
 # Builds the jar and splits it into layers: dependencies change less often than the
-# application, so a rebuild usually reuses them.
-FROM eclipse-temurin:25-jdk AS build
+# application, so a rebuild usually reuses them. The jar runs anywhere, so this stage
+# runs on the builder's own platform, also when the image is built for another one.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 ARG MODULE
 WORKDIR /build
 COPY .mvn .mvn

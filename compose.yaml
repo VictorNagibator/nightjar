@@ -18,13 +18,16 @@ services:
       retries: 10
 
   # The whole system, for trying it out without a JDK:
-  #   docker compose --profile app up --build
+  #   docker compose --profile app up
+  # This pulls the latest release; add --build to build the code in this checkout
+  # instead, or set NIGHTJAR_VERSION to run another release.
   # The web application claims due monitors and sends them through Kafka to the
   # checker, which has no access to the database. More checkers share the work:
-  #   docker compose --profile app up --build --scale checker=3
+  #   docker compose --profile app up --scale checker=3
   # spring-boot:run leaves these alone: it starts only the services without a profile.
   app:
     profiles: [app]
+    image: ghcr.io/victornagibator/nightjar-app:${NIGHTJAR_VERSION:-latest}
     build: .
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/nightjar
@@ -46,6 +49,7 @@ services:
 
   checker:
     profiles: [app]
+    image: ghcr.io/victornagibator/nightjar-checker:${NIGHTJAR_VERSION:-latest}
     build:
       context: .
       args:
@@ -77,7 +81,7 @@ services:
     restart: unless-stopped
 
   # Metrics and a dashboard for the services above:
-  #   docker compose --profile app --profile monitoring up --build
+  #   docker compose --profile app --profile monitoring up
   # Grafana: http://localhost:3000 (anonymous, read-only); Prometheus: http://localhost:9090
   prometheus:
     profiles: [monitoring]

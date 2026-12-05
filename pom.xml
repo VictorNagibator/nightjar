@@ -24,6 +24,7 @@
 	<modules>
 		<module>check-engine</module>
 		<module>app</module>
+		<module>checker</module>
 	</modules>
 
 	<properties>

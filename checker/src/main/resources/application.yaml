@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: nightjar-checker
+  threads:
+    virtual:
+      enabled: true
+  kafka:
+    # Set SPRING_KAFKA_BOOTSTRAP_SERVERS.
+    consumer:
+      # Requests wait for a checker even if none was running when they were sent.
+      auto-offset-reset: earliest
+      # Each request may wait for a free slot; a smaller batch is processed well
+      # within the poll interval.
+      max-poll-records: 100
+
+# The only endpoints are health and metrics, for Prometheus and the orchestrator.
+# Do not publish this port.
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: nightjar-checker
+
+logging:
+  level:
+    # Kafka clients log their whole configuration at INFO.
+    org.apache.kafka: warn

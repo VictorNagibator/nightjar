@@ -1,0 +1,6 @@
+# Overrides the main application.yaml: tests check servers on loopback and do not
+# contact control hosts.
+nightjar:
+  checker:
+    control-hosts: []
+    allowed-networks: [127.0.0.0/8, "::1/128"]

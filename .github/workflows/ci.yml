@@ -25,7 +25,7 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
-      # Testcontainers uses the Docker engine of the runner for PostgreSQL.
+      # Testcontainers uses the Docker engine of the runner for PostgreSQL and Kafka.
       - name: Test
         run: ./mvnw -B -ntp verify
       - name: Keep test reports
@@ -37,9 +37,12 @@ jobs:
           retention-days: 7
 
   image:
-    name: Docker image
+    name: Docker image (${{ matrix.module }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      matrix:
+        module: [app, checker]
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -47,6 +50,7 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
+          build-args: MODULE=${{ matrix.module }}
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.module }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.module }}

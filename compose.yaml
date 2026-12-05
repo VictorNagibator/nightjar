@@ -17,9 +17,12 @@ services:
       timeout: 3s
       retries: 10
 
-  # The application itself, for trying it out without a JDK:
+  # The whole system, for trying it out without a JDK:
   #   docker compose --profile app up --build
-  # spring-boot:run leaves it alone: it starts only the services without a profile.
+  # The web application claims due monitors and sends them through Kafka to the
+  # checker, which has no access to the database. More checkers share the work:
+  #   docker compose --profile app up --build --scale checker=3
+  # spring-boot:run leaves these alone: it starts only the services without a profile.
   app:
     profiles: [app]
     build: .
@@ -27,6 +30,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/nightjar
       SPRING_DATASOURCE_USERNAME: nightjar
       SPRING_DATASOURCE_PASSWORD: nightjar
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      NIGHTJAR_CHECKS_TRANSPORT: kafka
       # Served over plain HTTP on localhost, where a Secure cookie may not come back.
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
       NIGHTJAR_TELEGRAM_TOKEN: ${NIGHTJAR_TELEGRAM_TOKEN:-}
@@ -35,9 +40,43 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      kafka:
+        condition: service_started
     restart: unless-stopped
 
-  # Metrics and a dashboard for the app above:
+  checker:
+    profiles: [app]
+    build:
+      context: .
+      args:
+        MODULE: checker
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  # One broker that is also its own controller; messages are kept only while it runs,
+  # which loses at most the checks under way.
+  kafka:
+    profiles: [app]
+    image: apache/kafka-native:4.2.2
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    restart: unless-stopped
+
+  # Metrics and a dashboard for the services above:
   #   docker compose --profile app --profile monitoring up --build
   # Grafana: http://localhost:3000 (anonymous, read-only); Prometheus: http://localhost:9090
   prometheus:

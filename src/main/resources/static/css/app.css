@@ -190,6 +190,29 @@ tr:last-child td { border-bottom: 0; }
 .range button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 details summary { cursor: pointer; color: var(--accent); margin-top: .75rem; }
 
+/* Status pages */
+.slug-input { display: flex; align-items: center; gap: .35rem; }
+label.plain { display: inline; font-weight: 500; }
+label.inline { display: inline-flex; align-items: center; gap: .5rem; }
+input.check { width: auto; }
+legend h2 { margin-bottom: .5rem; }
+.status-page { max-width: 820px; }
+.status-page .service h2 { margin: 0; }
+.status-page .service .strip { margin-top: 1rem; }
+.banner {
+	margin: 0 0 1.5rem;
+	padding: .9rem 1rem;
+	font-weight: 600;
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	border-left: 6px solid var(--neutral);
+	background: var(--surface);
+}
+.banner.good { border-left-color: var(--good); }
+.banner.critical { border-left-color: var(--critical); }
+.footnote { font-size: .85rem; margin-top: 1rem; }
+.show-narrow { display: none; }
+
 .toast {
 	position: fixed;
 	right: 1.5rem;
@@ -206,5 +229,8 @@ details summary { cursor: pointer; color: var(--accent); margin-top: .75rem; }
 @media (max-width: 640px) {
 	.topbar { flex-wrap: wrap; gap: .75rem; }
 	.hide-narrow { display: none; }
+	.show-narrow { display: inline; }
+	/* Ninety cells would be slivers: the last thirty days only. */
+	.status-page .strip .cell:nth-last-child(n+31) { display: none; }
 	.form-grid.main { grid-template-columns: 1fr; }
 }

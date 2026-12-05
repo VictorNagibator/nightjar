@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title>Status pages · Nightjar</title>
+</head>
+<body>
+<main>
+	<div class="row spread">
+		<h1>Status pages</h1>
+		<span class="muted num" th:text="|${pages.size()} of ${limit}|">1 of 10</span>
+	</div>
+	<p class="muted">A status page shows the state and uptime of the monitors you pick to anyone with its address,
+		without signing in. It shows their names; their addresses only if you choose to.</p>
+
+	<section class="card">
+		<h2>New status page</h2>
+		<form th:fragment="create-form" class="form" hx-post="/status-pages" hx-swap="outerHTML"
+				hx-disabled-elt="find button[type=submit]"
+				th:with="titleError=${errors != null ? errors['title'] : null},
+					slugError=${errors != null ? errors['slug'] : null}">
+			<p class="alert" role="alert" th:if="${alert}" th:text="${alert}">Limit reached</p>
+			<div class="form-grid main">
+				<label>Title
+					<input name="title" required maxlength="100" placeholder="Acme status"
+						th:value="${form != null ? form.title() : ''}" th:attr="aria-invalid=${titleError != null}">
+				</label>
+				<label>Address
+					<span class="slug-input"><span class="muted">/status/</span>
+						<input name="slug" required minlength="3" maxlength="40" placeholder="acme"
+							pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{1,38}[a-zA-Z0-9]"
+							th:value="${form != null ? form.slug() : ''}" th:attr="aria-invalid=${slugError != null}"></span>
+				</label>
+			</div>
+			<p class="field-error" th:if="${titleError}" th:text="|Title: ${titleError}|">Title: required</p>
+			<p class="field-error" th:if="${slugError}" th:text="|Address: ${slugError}|">Address: taken</p>
+			<div><button type="submit" class="primary">Create page</button></div>
+		</form>
+	</section>
+
+	<section class="card">
+		<p class="empty" th:if="${pages.isEmpty()}">No status pages yet.</p>
+		<table th:unless="${pages.isEmpty()}">
+			<thead>
+				<tr>
+					<th scope="col">Page</th>
+					<th scope="col">Public address</th>
+					<th scope="col" class="right">Monitors</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr th:each="page : ${pages}">
+					<td><a class="monitor-name" th:href="@{/status-pages/{id}(id=${page.id()})}"
+						th:text="${page.title()}">Acme status</a></td>
+					<td><a th:href="@{${page.publicPath()}}" th:text="${page.publicPath()}" target="_blank"
+						rel="noopener">/status/acme</a></td>
+					<td class="right num" th:text="${page.monitorCount()}">3</td>
+				</tr>
+			</tbody>
+		</table>
+	</section>
+</main>
+</body>
+</html>

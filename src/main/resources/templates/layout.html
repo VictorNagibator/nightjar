@@ -20,6 +20,7 @@
 		<a class="brand" th:href="@{/}"><img th:src="@{/favicon.svg}" alt="" width="22" height="22">Nightjar</a>
 		<nav th:if="${userEmail}" class="nav">
 			<a th:href="@{/}">Monitors</a>
+			<a th:href="@{/status-pages}">Status pages</a>
 			<a th:href="@{/settings}">Alerts</a>
 		</nav>
 		<div th:if="${userEmail}" class="account">

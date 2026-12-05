@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title th:text="${status.title()}">Acme status</title>
+</head>
+<body>
+<!--/* The same for every visitor: nothing here may depend on who asks. */-->
+<main class="status-page">
+	<h1 th:text="${status.title()}">Acme status</h1>
+	<!--/* Replaces itself with the same part of the page, at most as often as it changes. */-->
+	<div id="board" hx-select="#board" hx-swap="outerHTML"
+		th:attr="hx-get=@{/status/{slug}(slug=${slug})},hx-trigger=|every ${refreshSeconds}s|">
+		<p class="banner" role="status" th:classappend="${status.overallLevel()}"
+			th:text="${status.overallText()}">All services are operating normally.</p>
+
+		<section class="card service" th:each="service : ${status.services()}">
+			<div class="row spread">
+				<div>
+					<h2 th:text="${service.name()}">Shop</h2>
+					<div class="url" th:if="${service.url()}" th:text="${service.url()}">https://example.com</div>
+				</div>
+				<div class="row">
+					<span class="muted num" th:text="|${service.history().uptimeText()} over ${status.days()} days|">99.98% over 90 days</span>
+					<span class="status" th:classappend="${service.statusClass()}"
+						th:text="${service.statusLabel()}">Operational</span>
+				</div>
+			</div>
+			<div class="strip" role="list" th:attr="aria-label=|Uptime by day over the last ${status.days()} days|">
+				<span class="cell" role="listitem" th:each="day : ${service.history().days()}"
+					th:classappend="${day.level()}"
+					th:attr="data-start=${day.start()},data-daily=true,data-summary=${day.summary()},
+						title=|${day.start()}: ${day.summary()}|,aria-label=|${day.start()}: ${day.summary()}|"></span>
+			</div>
+			<div class="strip-axis"><span class="hide-narrow" th:text="|${status.days()} days ago|">90 days ago</span><span
+				class="show-narrow">30 days ago</span><span>today</span></div>
+		</section>
+
+		<div class="legend">
+			<span class="key good">No downtime</span>
+			<span class="key warning">Down less than 5% of the day</span>
+			<span class="key critical">Down 5% or more</span>
+			<span class="key none">Not watched</span>
+		</div>
+		<p class="muted footnote">Updated <time th:datetime="${status.updatedAt()}"
+			th:text="${status.updatedAt()}">2026-12-05T12:00:00Z</time>. Uptime counts only the time a service was
+			watched.</p>
+	</div>
+</main>
+</body>
+</html>

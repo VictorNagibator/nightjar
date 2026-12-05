@@ -175,6 +175,26 @@ A self-hosted instance may need to watch its own intranet: list the networks in
   (`nightjar.stats.check-retention`, `nightjar.stats.hourly-retention`). Results are
   never deleted before the hours that they cover are aggregated.
 
+## Status pages
+
+A user can publish up to 10 status pages (`nightjar.status-pages.max-per-user`) at
+`/status/{address}`, each showing the monitors they pick: name, current state, and
+uptime by day over 90 days. A monitor's URL is shown only if the owner ticks it;
+nothing else about the monitor or the owner is.
+
+- Public pages are the same for every visitor. Their own security chain ignores the
+  session and sets no cookie, so they carry `Cache-Control: public` and a proxy or CDN
+  may keep them.
+- Each instance keeps a computed page in memory for a minute
+  (`nightjar.status-pages.cache-ttl`), unknown addresses included, so visitors cost
+  no database queries in between. An owner's changes show at once on the instance
+  that saved them, and within the minute on the others.
+- A client network may request 120 public pages a minute per instance
+  (`nightjar.status-pages.requests-per-minute`), counted in memory; beyond that the
+  answer is 429 with `Retry-After`.
+- The page reads monitors through the owner, so a monitor that changed hands drops
+  off the page.
+
 ## Telegram
 
 Create a bot with [@BotFather](https://t.me/BotFather) and pass its token as

@@ -1,0 +1,58 @@
+package dev.nightjar.statuspage;
+
+import java.time.Instant;
+import java.util.List;
+
+import dev.nightjar.monitor.MonitorState;
+import dev.nightjar.stats.UptimeHistory;
+
+/**
+ * What a public status page shows: the page's title and, for each monitor, its name,
+ * its address if the owner chose to show it, its state and its uptime by day. Nothing
+ * else about the owner or the monitors.
+ */
+record PublicStatus(String title, Instant updatedAt, String overallLevel, String overallText, int days,
+		List<Service> services) {
+
+	static PublicStatus of(String title, Instant updatedAt, int days, List<Service> services) {
+		String level;
+		String text;
+		if (services.isEmpty()) {
+			level = "none";
+			text = "No services are listed on this page yet.";
+		}
+		else if (services.stream().anyMatch((service) -> "down".equals(service.statusClass()))) {
+			level = "critical";
+			text = "Some services are down.";
+		}
+		else {
+			level = "good";
+			text = "All services are operating normally.";
+		}
+		return new PublicStatus(title, updatedAt, level, text, days, services);
+	}
+
+	/** @param url null unless the owner chose to show it */
+	record Service(String name, String url, String statusClass, String statusLabel, UptimeHistory.History history) {
+
+		static Service of(MonitorState monitor, boolean showUrl, UptimeHistory.History history) {
+			String statusClass;
+			String statusLabel;
+			if (!monitor.enabled()) {
+				statusClass = "paused";
+				statusLabel = "Not watched";
+			}
+			else {
+				statusClass = monitor.status().name().toLowerCase();
+				statusLabel = switch (monitor.status()) {
+					case UP -> "Operational";
+					case DOWN -> "Down";
+					case PENDING -> "Checking";
+				};
+			}
+			return new Service(monitor.name(), showUrl ? monitor.url() : null, statusClass, statusLabel, history);
+		}
+
+	}
+
+}

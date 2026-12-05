@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title th:text="|${page.title()} · Nightjar|">Status page · Nightjar</title>
+</head>
+<body>
+<main>
+	<p><a th:href="@{/status-pages}">← All status pages</a></p>
+
+	<div class="row spread page-head">
+		<div>
+			<h1 th:text="${page.title()}">Acme status</h1>
+			<div class="url">Public at <a th:href="@{${page.publicPath()}}" th:text="${page.publicPath()}"
+				target="_blank" rel="noopener">/status/acme</a></div>
+		</div>
+		<button type="button" class="danger" th:attr="hx-delete=|/status-pages/${page.id()}|"
+			hx-confirm="Delete this status page? Its address stops working.">Delete</button>
+	</div>
+
+	<p class="notice" role="status" th:if="${param.saved}">Saved. The public page shows the change within a minute.</p>
+
+	<form th:fragment="settings-form" class="form card" hx-swap="outerHTML" hx-disabled-elt="find button"
+			th:attr="hx-post=|/status-pages/${page.id()}|"
+			th:with="values=${form != null ? form : page},
+				titleError=${errors != null ? errors['title'] : null},
+				slugError=${errors != null ? errors['slug'] : null}">
+		<p class="alert" role="alert" th:if="${alert}" th:text="${alert}">Not saved</p>
+		<div class="form-grid main">
+			<label>Title
+				<input name="title" required maxlength="100" th:value="${values.title()}"
+					th:attr="aria-invalid=${titleError != null}">
+			</label>
+			<label>Address
+				<span class="slug-input"><span class="muted">/status/</span>
+					<input name="slug" required minlength="3" maxlength="40"
+						pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{1,38}[a-zA-Z0-9]" th:value="${values.slug()}"
+						th:attr="aria-invalid=${slugError != null}"></span>
+			</label>
+		</div>
+		<p class="field-error" th:if="${titleError}" th:text="|Title: ${titleError}|">Title: required</p>
+		<p class="field-error" th:if="${slugError}" th:text="|Address: ${slugError}|">Address: taken</p>
+		<p class="muted" th:unless="${slugError}">Changing the address breaks links to the old one.</p>
+
+		<fieldset>
+			<legend><h2>Monitors on the page</h2></legend>
+			<p class="empty" th:if="${monitors.isEmpty()}">You have no monitors yet.
+				<a th:href="@{/}">Add one</a> first.</p>
+			<table th:unless="${monitors.isEmpty()}">
+				<thead>
+					<tr>
+						<th scope="col">Show</th>
+						<th scope="col">Monitor</th>
+						<th scope="col">Show its address</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr th:each="choice : ${monitors}" th:with="id=${choice.monitor().id()}">
+						<td><input type="checkbox" name="monitor" class="check" th:value="${id}"
+							th:checked="${choice.shown()}" th:id="|monitor-${id}|"></td>
+						<td>
+							<label class="plain" th:for="|monitor-${id}|" th:text="${choice.monitor().name()}">Shop</label>
+						</td>
+						<td><label class="plain inline"><input type="checkbox" name="showUrl" class="check" th:value="${id}"
+							th:checked="${choice.showUrl()}"><span class="url"
+							th:text="${choice.monitor().url()}">https://example.com</span></label></td>
+					</tr>
+				</tbody>
+			</table>
+		</fieldset>
+		<div><button type="submit" class="primary">Save</button></div>
+	</form>
+</main>
+</body>
+</html>

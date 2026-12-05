@@ -65,7 +65,7 @@ services:
   # which loses at most the checks under way.
   kafka:
     profiles: [app]
-    image: apache/kafka-native:4.2.2
+    image: apache/kafka-native:4.3.1
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller

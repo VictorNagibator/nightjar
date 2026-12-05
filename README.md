@@ -1,14 +1,43 @@
 # Nightjar
 
 Uptime monitoring for websites and APIs, named after a bird that is awake while
-everyone else sleeps. Work in progress: monitors are managed in the browser or through
-a REST API and checked on schedule; outages become incidents and Telegram alerts. Each user signs
-in and sees only their own monitors; checks cannot be turned against our own network,
-and limits keep one account from overloading anyone.
+everyone else sleeps. Monitors are managed in the browser or through a REST API and
+checked on schedule; outages become incidents and Telegram alerts, and public status
+pages show uptime to anyone. Each user signs in and sees only their own monitors;
+checks cannot be turned against our own network, and limits keep one account from
+overloading anyone.
 
 **Stack:** Java 25, Spring Boot 4.1, Spring Security, PostgreSQL 18, Flyway,
 Spring Modulith (module boundary tests), Testcontainers; Thymeleaf, htmx and Chart.js
 for the pages.
+
+![Monitor list](docs/screenshots/monitors.png)
+
+<table>
+<tr>
+<td><img src="docs/screenshots/monitor.png" alt="A monitor: uptime by period, hourly uptime strip and response times"></td>
+<td><img src="docs/screenshots/status-page.png" alt="A public status page with 90 days of daily uptime"></td>
+</tr>
+<tr>
+<td>A monitor: uptime, outages by hour, response times</td>
+<td>A public status page, viewable without signing in</td>
+</tr>
+</table>
+
+<sub>The screenshots show generated demo data.</sub>
+
+## Try it
+
+Requires only Docker:
+
+```sh
+docker compose --profile app up --build
+```
+
+Open http://localhost:8080 and create an account. The first build downloads
+dependencies and takes a few minutes. Data stays in a Docker volume until
+`docker compose down -v`. To get Telegram alerts, set `NIGHTJAR_TELEGRAM_TOKEN`
+first (see [Telegram](#telegram)).
 
 ## Development
 
@@ -194,6 +223,23 @@ nothing else about the monitor or the owner is.
   answer is 429 with `Retry-After`.
 - The page reads monitors through the owner, so a monitor that changed hands drops
   off the page.
+
+## Running in production
+
+The image from the `Dockerfile` runs as an unprivileged user and needs:
+
+- `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` for PostgreSQL; Flyway creates
+  the schema on start.
+- HTTPS in front of it: the session cookie is `Secure`. Behind a reverse proxy, set
+  `SERVER_FORWARD_HEADERS_STRATEGY=native`, so that rate limits see the client's
+  address rather than the proxy's. Set it only if the proxy is the sole way in: the
+  header is trusted from any private address, and in Docker a client that bypasses
+  the proxy arrives from one, free to claim any address.
+- Optionally `NIGHTJAR_TELEGRAM_TOKEN`.
+
+Liveness and readiness probes are at `/actuator/health/liveness` and `/readiness`.
+Several instances can share one database: checks, aggregation and rate limits that
+matter (logins, registrations) are coordinated in PostgreSQL.
 
 ## Telegram
 

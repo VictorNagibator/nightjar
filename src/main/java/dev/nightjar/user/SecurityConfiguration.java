@@ -9,18 +9,25 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -39,6 +46,30 @@ class SecurityConfiguration {
 
 	static final String LOGIN_PAGE = "/login";
 
+	/**
+	 * Actuator answers without authentication on its own port, which only the network
+	 * inside can reach and where Prometheus scrapes it. While that port differs from the
+	 * main one, the matcher matches requests to it alone. Should actuator share the main
+	 * port, its endpoints are closed rather than public.
+	 */
+	@Bean
+	@Order(Ordered.HIGHEST_PRECEDENCE + 1)
+	SecurityFilterChain managementSecurityFilterChain(HttpSecurity http, Environment environment) {
+		boolean ownPort = ManagementPortType.get(environment) == ManagementPortType.DIFFERENT;
+		http.securityMatcher(EndpointRequest.toAnyEndpoint())
+			.authorizeHttpRequests((requests) -> {
+				if (ownPort) {
+					requests.requestMatchers(HttpMethod.GET, "/actuator/**").permitAll();
+				}
+				requests.anyRequest().denyAll();
+			})
+			.securityContext((context) -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
+			.sessionManagement((sessions) -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.requestCache((cache) -> cache.disable())
+			.csrf((csrf) -> csrf.disable());
+		return http.build();
+	}
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http,
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, LoginThrottle throttle,
@@ -47,7 +78,7 @@ class SecurityConfiguration {
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/register").permitAll()
 			.requestMatchers(HttpMethod.GET, LOGIN_PAGE, "/register").permitAll()
-			.requestMatchers("/actuator/health/**", "/error", "/css/**", "/js/**", "/webjars/**", "/favicon.svg")
+			.requestMatchers("/livez", "/readyz", "/error", "/css/**", "/js/**", "/webjars/**", "/favicon.svg")
 			.permitAll()
 			.anyRequest().authenticated());
 		// A form post, shared by the API and the pages.

@@ -55,7 +55,7 @@ class AccountApiTests {
 
 	@BeforeEach
 	void fetchCsrfCookie() throws Exception {
-		xsrf = mvc.perform(get("/actuator/health")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+		xsrf = mvc.perform(get("/livez")).andReturn().getResponse().getCookie("XSRF-TOKEN");
 		assertThat(xsrf).isNotNull();
 	}
 

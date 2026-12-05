@@ -1,6 +1,9 @@
 # Plain HTTP on localhost: a secure cookie would not be sent back.
 server:
   address: 127.0.0.1
+management:
+  server:
+    address: 127.0.0.1
   servlet:
     session:
       cookie:

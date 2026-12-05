@@ -1,4 +1,4 @@
-package dev.nightjar.checker;
+package dev.nightjar.engine;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -17,8 +17,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpServer;
-import dev.nightjar.monitor.CheckMethod;
-import dev.nightjar.monitor.CheckTarget;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.junit.jupiter.api.AfterEach;
@@ -134,7 +132,7 @@ class HttpCheckerTests {
 		try (HttpChecker strict = new HttpChecker(resolver, new AddressPolicy(List.of()), 4, 1, Clock.systemUTC())) {
 			String url = "http://site.test:" + server.getAddress().getPort() + "/ok";
 
-			CheckResult result = strict.check(new CheckTarget(1, url, CheckMethod.GET, 5_000, 200));
+			CheckResult result = strict.check(new CheckRequest(1, url, "GET", 5_000, 200));
 
 			assertThat(result.errorType()).isEqualTo(CheckError.FORBIDDEN_ADDRESS);
 			assertThat(requests).hasValue(0);
@@ -218,11 +216,11 @@ class HttpCheckerTests {
 
 	private CheckResult check(String path, int expectedStatus) throws InterruptedException {
 		String url = "http://site.test:" + server.getAddress().getPort() + path;
-		return checker.check(new CheckTarget(1, url, CheckMethod.GET, 5_000, expectedStatus));
+		return checker.check(new CheckRequest(1, url, "GET", 5_000, expectedStatus));
 	}
 
 	private CheckResult checkUrl(String url, int timeoutMs) throws InterruptedException {
-		return checker.check(new CheckTarget(1, url, CheckMethod.GET, timeoutMs, 200));
+		return checker.check(new CheckRequest(1, url, "GET", timeoutMs, 200));
 	}
 
 	private void respond(String path, int status, String location) {

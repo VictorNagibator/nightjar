@@ -1,4 +1,4 @@
-package dev.nightjar.checker;
+package dev.nightjar.engine;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;

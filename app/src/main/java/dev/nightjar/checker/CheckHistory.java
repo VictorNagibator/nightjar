@@ -8,6 +8,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import dev.nightjar.engine.CheckError;
+import dev.nightjar.engine.CheckResult;
 import dev.nightjar.monitor.CheckOutcome;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.monitor.Monitors;

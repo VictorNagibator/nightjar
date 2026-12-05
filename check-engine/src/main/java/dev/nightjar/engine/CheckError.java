@@ -1,6 +1,7 @@
-package dev.nightjar.checker;
+package dev.nightjar.engine;
 
-enum CheckError {
+/** Why a check failed. */
+public enum CheckError {
 
 	/** No response headers within the monitor's timeout. */
 	TIMEOUT,

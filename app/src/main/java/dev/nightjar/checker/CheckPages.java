@@ -3,6 +3,7 @@ package dev.nightjar.checker;
 import java.time.Clock;
 import java.time.Duration;
 
+import dev.nightjar.engine.CheckResult;
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
 import dev.nightjar.web.PageController;

@@ -65,8 +65,9 @@
 			<version>${chartjs.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>org.apache.httpcomponents.client5</groupId>
-			<artifactId>httpclient5</artifactId>
+			<groupId>dev.nightjar</groupId>
+			<artifactId>nightjar-check-engine</artifactId>
+			<version>${project.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>

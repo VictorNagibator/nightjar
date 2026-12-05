@@ -1,4 +1,4 @@
-package dev.nightjar.checker;
+package dev.nightjar.engine;
 
 import java.net.Inet4Address;
 import java.net.Inet6Address;

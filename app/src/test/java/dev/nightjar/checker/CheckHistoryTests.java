@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import dev.nightjar.TestcontainersConfiguration;
+import dev.nightjar.engine.CheckResult;
 import dev.nightjar.monitor.CheckMethod;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.user.CurrentUser;

@@ -1,4 +1,4 @@
-package dev.nightjar.checker;
+package dev.nightjar.engine;
 
 import java.io.IOException;
 import java.net.ConnectException;
@@ -18,7 +18,6 @@ import java.util.concurrent.TimeoutException;
 
 import javax.net.ssl.SSLException;
 
-import dev.nightjar.monitor.CheckTarget;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.SchemePortResolver;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
@@ -110,9 +109,9 @@ class HttpChecker implements AutoCloseable {
 		return connectionLimiter.openConnections();
 	}
 
-	CheckResult check(CheckTarget target) throws InterruptedException {
+	CheckResult check(CheckRequest target) throws InterruptedException {
 		Instant checkedAt = clock.instant();
-		HttpUriRequestBase request = new HttpUriRequestBase(target.method().name(), URI.create(target.url()));
+		HttpUriRequestBase request = new HttpUriRequestBase(target.method(), URI.create(target.url()));
 		request.setConfig(RequestConfig.custom()
 			// Someone who expects a redirect wants to see it, not its destination.
 			.setRedirectsEnabled(target.expectedStatus() / 100 != 3)
@@ -140,7 +139,7 @@ class HttpChecker implements AutoCloseable {
 		}
 	}
 
-	private CheckResult exchange(HttpUriRequestBase request, CheckTarget target, Instant checkedAt)
+	private CheckResult exchange(HttpUriRequestBase request, CheckRequest target, Instant checkedAt)
 			throws IOException {
 		long start = System.nanoTime();
 		ClassicHttpResponse response = client.executeOpen(null, request, null);

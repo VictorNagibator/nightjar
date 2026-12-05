@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import dev.nightjar.engine.CheckResult;
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
 import jakarta.validation.constraints.Max;

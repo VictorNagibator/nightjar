@@ -1,31 +1,31 @@
-package dev.nightjar.checker;
+package dev.nightjar.engine;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-
-import org.springframework.stereotype.Component;
 
 /**
  * How the checker works: how long checks take, how they end, and how many run at once.
  * Tags have few values; monitors are not told apart, which would make a series each.
  */
-@Component
-class CheckMetrics {
+final class CheckMetrics {
 
 	private final MeterRegistry registry;
 
 	private final AtomicInteger active = new AtomicInteger();
 
-	CheckMetrics(MeterRegistry registry, CheckerProperties properties) {
+	CheckMetrics(MeterRegistry registry, int capacity) {
 		this.registry = registry;
+		Counter.builder("nightjar.checks.expired")
+			.description("Checks not started because they waited past their deadline")
+			.register(registry);
 		Gauge.builder("nightjar.checks.active", active, AtomicInteger::get)
 			.description("Checks running on this instance")
 			.register(registry);
-		int capacity = properties.maxConcurrency();
 		Gauge.builder("nightjar.checks.capacity", () -> capacity)
 			.description("Checks this instance may run at once")
 			.strongReference(true)
@@ -38,6 +38,10 @@ class CheckMetrics {
 
 	void finished() {
 		active.decrementAndGet();
+	}
+
+	void expired() {
+		registry.counter("nightjar.checks.expired").increment();
 	}
 
 	/**

@@ -22,6 +22,7 @@
 	</licenses>
 
 	<modules>
+		<module>check-engine</module>
 		<module>app</module>
 	</modules>
 

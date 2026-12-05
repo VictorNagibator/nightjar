@@ -6,6 +6,7 @@ FROM eclipse-temurin:25-jdk AS build
 WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
+COPY check-engine check-engine
 COPY app app
 # Tests need Docker for Testcontainers; run them with ./mvnw verify instead.
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -q -B package -DskipTests \

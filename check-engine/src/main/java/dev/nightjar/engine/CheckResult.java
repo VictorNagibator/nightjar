@@ -1,4 +1,4 @@
-package dev.nightjar.checker;
+package dev.nightjar.engine;
 
 import java.time.Instant;
 
@@ -6,19 +6,19 @@ import java.time.Instant;
  * @param latencyMs time until the response headers arrived, null without a response
  * @param errorType null if the check succeeded
  */
-record CheckResult(Instant checkedAt, boolean success, Integer httpStatus, Integer latencyMs, CheckError errorType) {
+public record CheckResult(Instant checkedAt, boolean success, Integer httpStatus, Integer latencyMs, CheckError errorType) {
 
-	static CheckResult response(Instant checkedAt, int httpStatus, int latencyMs, boolean expected) {
+	public static CheckResult response(Instant checkedAt, int httpStatus, int latencyMs, boolean expected) {
 		return new CheckResult(checkedAt, expected, httpStatus, latencyMs,
 				expected ? null : CheckError.UNEXPECTED_STATUS);
 	}
 
-	static CheckResult failure(Instant checkedAt, CheckError error) {
+	public static CheckResult failure(Instant checkedAt, CheckError error) {
 		return new CheckResult(checkedAt, false, null, null, error);
 	}
 
 	/** Returns null if the check succeeded. */
-	String describeFailure() {
+	public String describeFailure() {
 		return switch (errorType) {
 			case null -> null;
 			case TIMEOUT -> "No response in time";

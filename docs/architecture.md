@@ -1,0 +1,78 @@
+# Architecture
+
+How Nightjar is put together, and how a monitor gets checked. The reasons behind the
+main choices are in the [architecture decisions](decisions/README.md).
+
+## Components
+
+```
+            browser, REST API, status pages
+                          │
+                ┌─────────▼─────────┐        ┌────────────┐
+                │        app        │◄──────►│ PostgreSQL │
+                │  claims due       │        └────────────┘
+                │  monitors, stores │
+                │  results          │
+                └──┬─────────────▲──┘
+     check-requests│             │check-reports
+                ┌──▼─────────────┴──┐
+                │       Kafka       │
+                └──┬─────────────▲──┘
+                ┌──▼─────────────┴──┐
+                │ checker × N       │──────► monitored sites
+                │ no database       │
+                └───────────────────┘
+```
+
+| Module | What it is |
+| --- | --- |
+| `app` | The web application: pages, API, monitors, incidents, alerts, status pages. Claims due monitors and stores the results. |
+| `checker` | A checker service: takes requests from Kafka, checks the sites and reports back. |
+| `check-engine` | The library both use to check a site: HTTP client, SSRF protection, metrics, message format. |
+
+The component that connects to addresses users choose has no database credentials
+and no other secrets: should someone find a way around the [SSRF
+protection](security.md#protection-against-ssrf), there is little to reach
+([ADR 3](decisions/0003-checkers-have-no-database-access.md)). Checkers scale
+independently of the web application; Kafka spreads requests among them.
+
+Kafka is optional. With `nightjar.checks.transport=local`, the default, the web
+application checks the monitors itself, which is how it runs in development and in
+most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
+
+## How checks run
+
+- Every second each instance claims due monitors with `FOR UPDATE SKIP LOCKED`, so
+  several instances share the work without coordination
+  ([ADR 1](decisions/0001-claim-due-monitors-with-skip-locked.md)).
+- Checked locally, an instance claims only as many monitors as it has free slots
+  (`nightjar.checker.max-concurrency`, 100 by default). Each check runs on a virtual
+  thread, outside any transaction.
+- With Kafka, an instance claims up to `nightjar.checks.batch-size` monitors (500)
+  and sends a request for each, keyed by monitor, so that the reports of one monitor
+  stay in order. A checker takes a request when it has a free slot. Requests older
+  than `nightjar.checks.queue-timeout` (30 seconds) are skipped: the monitor will be
+  due again soon, and checking a backlog late would only show stale results.
+- Delivery is at most once, like a check whose instance dies: a lost request leaves a
+  gap that shows as unwatched time, never a made-up outage. A report delivered twice
+  is stored once.
+- The monitor's timeout covers the whole exchange: DNS, connection, TLS, redirects and
+  response headers. The body is never read.
+- Redirects are followed unless the expected status is itself 3xx.
+- A result is discarded if the monitor was changed or paused during the check.
+
+Set `nightjar.checks.enabled=false` to run an instance without scheduled checks.
+
+## Pages
+
+- Rendered on the server with Thymeleaf; htmx loads fragments and submits forms, and
+  Chart.js draws response times. The scripts come from WebJars, not from a CDN.
+- Each module renders its own pages and fragments: the page of a monitor (module
+  `monitor`) loads statistics from `stats`, incidents from `incident` and checks from
+  `checker` by URL, so no module needs another's internals.
+- The Content Security Policy allows no inline scripts or styles, and htmx is set not
+  to evaluate scripts or expressions in the markup it loads.
+- Times are sent in UTC and shown in the viewer's time zone. Daily statistics are
+  grouped by days in UTC.
+- Charts follow a validated colour palette, light and dark. Statuses always have a word
+  and a shape, not only a colour, and every chart has a table of the same values.

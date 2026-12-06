@@ -1,0 +1,56 @@
+# Security
+
+How users sign in, why checks cannot be turned against our own network, and the limits
+that keep one account from overloading anyone.
+
+## Authentication
+
+- Sessions, not tokens: the client holds only the `SESSION` cookie, `HttpOnly` and
+  `SameSite=Lax`. Sessions are kept in PostgreSQL, so they survive restarts and every
+  instance sees them. The session id changes on login.
+- Every response without an `XSRF-TOKEN` cookie sets one. Unsafe requests must send
+  its value in the `X-XSRF-TOKEN` header. The token changes on login.
+- Passwords are hashed with BCrypt. A wrong password and an unknown email get the same
+  answer, which takes about as long.
+
+The [API page](api.md#signing-in-with-curl) shows these steps with curl.
+
+## Protection against SSRF
+
+Anyone can make the checker send requests, so it must not reach what lies behind it:
+the database, the cloud metadata service at `169.254.169.254`, other internal hosts.
+
+- The address is checked when the socket connects, after the DNS lookup. This covers
+  IP literals, names that resolve to private addresses, every redirect, and DNS
+  rebinding: the connection goes to exactly the address that was checked.
+- IPv4: every special-purpose block that is not globally reachable is refused
+  (RFC 6890): private, loopback, link-local, carrier-grade NAT, multicast, reserved.
+- IPv6: only global unicast (`2000::/3`) is allowed, minus Teredo, 6to4 and
+  documentation ranges. This also refuses IPv4-mapped and NAT64 forms of private
+  addresses. Sites reachable only through NAT64 cannot be monitored.
+- Such a check fails with `FORBIDDEN_ADDRESS`, without a connection attempt.
+
+A self-hosted instance may need to watch its own intranet: list the networks in
+`nightjar.checker.allowed-networks`, for example `10.1.0.0/16`.
+
+## Limits
+
+- A user may have up to 50 monitors (`nightjar.monitors.max-per-user`). With the
+  minimum interval of a minute, this also bounds how many requests one account can
+  make the checker send.
+- An instance opens at most 10 connections to one IP address at a time
+  (`nightjar.checker.max-connections-per-address`), so many monitors cannot become
+  a flood against one server. It counts addresses, not host names, which wildcard DNS
+  makes free to multiply. Further checks wait, and the wait counts towards their
+  timeout: a server that many monitors watch and that answers slowly may be reported
+  as timing out.
+- Logins: after 5 failures for one email, or 20 from one client address (an IPv6
+  /64 counts as one), logins are refused with 429 and `Retry-After` for the rest of
+  15 minutes, even with the right password (`nightjar.login.*`). The counts are kept
+  in PostgreSQL, shared by every instance, and only as hashes. Behind a reverse proxy,
+  set `server.forward-headers-strategy` so that the client's address is seen rather
+  than the proxy's.
+- Registrations: 5 attempts per client address an hour (`nightjar.registration.*`),
+  counted the same way and answered with 429 and `Retry-After` beyond that. Every
+  valid attempt counts, including one with a taken email, since its answer reveals that
+  the account exists.

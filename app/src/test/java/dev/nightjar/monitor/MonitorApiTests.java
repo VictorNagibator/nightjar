@@ -123,6 +123,16 @@ class MonitorApiTests {
 		mvc.perform(get("/api/v1/monitors").param("size", "101")).andExpect(status().isBadRequest());
 	}
 
+	/** The history endpoints add one to the limit; it must never get near overflowing. */
+	@ParameterizedTest
+	@ValueSource(strings = { "checks?limit=0", "checks?limit=501", "checks?limit=2147483647",
+			"incidents?limit=0", "incidents?limit=501", "incidents?limit=2147483647" })
+	void rejectsHistoryLimitsOutOfRange(String query) throws Exception {
+		mvc.perform(get(create() + "/" + query))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+	}
+
 	@Test
 	void hidesMonitorsOfOtherUsers() throws Exception {
 		long otherUser = jdbc.sql("INSERT INTO users (email, password_hash) VALUES ('other@example.com', '!') RETURNING id")

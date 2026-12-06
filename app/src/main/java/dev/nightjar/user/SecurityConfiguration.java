@@ -66,6 +66,7 @@ class SecurityConfiguration {
 			.securityContext((context) -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
 			.sessionManagement((sessions) -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache((cache) -> cache.disable())
+			// No session or cookie is used here, and nothing but GET is let through.
 			.csrf((csrf) -> csrf.disable());
 		return http.build();
 	}

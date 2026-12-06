@@ -8,6 +8,11 @@ updates:
     groups:
       maven:
         patterns: ["*"]
+    ignore:
+      # htmx 4 renames events and settings the pages rely on, and no test runs the
+      # pages' JavaScript: a major version needs a migration checked in a browser.
+      - dependency-name: org.webjars.npm:htmx.org
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule:

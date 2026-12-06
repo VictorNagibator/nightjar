@@ -30,7 +30,7 @@
 	<properties>
 		<java.version>25</java.version>
 		<spring-modulith.version>2.2.0</spring-modulith.version>
-		<htmx.version>4.0.2</htmx.version>
+		<htmx.version>2.0.11</htmx.version>
 		<chartjs.version>4.6.2</chartjs.version>
 		<!-- ./mvnw spring-boot:run starts only the web application. -->
 		<spring-boot.run.skip>true</spring-boot.run.skip>

@@ -1,0 +1,133 @@
+package dev.nightjar;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.options.AriaRole;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The pages in a real browser, so that their JavaScript runs: htmx, the CSRF header,
+ * charts. MockMvc tests see only the markup the server sends; these catch a script that
+ * no longer works, such as after a major update of htmx.
+ */
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
+		// The browser talks plain HTTP to the test server.
+		properties = "server.servlet.session.cookie.secure=false")
+@Import(TestcontainersConfiguration.class)
+class BrowserTests {
+
+	private static Playwright playwright;
+
+	private static Browser browser;
+
+	@LocalServerPort
+	int port;
+
+	private BrowserContext context;
+
+	private Page page;
+
+	private final List<String> scriptErrors = new ArrayList<>();
+
+	@BeforeAll
+	static void launch() {
+		playwright = Playwright.create();
+		browser = playwright.chromium().launch();
+	}
+
+	@AfterAll
+	static void close() {
+		if (playwright != null) {
+			playwright.close();
+		}
+	}
+
+	@BeforeEach
+	void open() {
+		context = browser.newContext(new Browser.NewContextOptions().setBaseURL("http://localhost:" + port));
+		page = context.newPage();
+		page.onPageError(scriptErrors::add);
+		page.onConsoleMessage((message) -> {
+			// Rejected requests are logged too; tests check those through the page.
+			if ("error".equals(message.type()) && !message.text().contains("status of 4")
+					&& !message.text().startsWith("Response Status Error Code 4")) {
+				scriptErrors.add(message.text());
+			}
+		});
+	}
+
+	@AfterEach
+	void closeContext() {
+		context.close();
+		assertThat(scriptErrors).isEmpty();
+	}
+
+	@Test
+	void registerSignInAndManageAMonitor() {
+		String email = "browser-" + UUID.randomUUID() + "@example.com";
+		String password = "a long passphrase";
+
+		page.navigate("/register");
+		page.getByLabel("Email").fill(email);
+		page.getByLabel("Password").fill(password);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create account")).click();
+		page.waitForURL("**/login?registered**");
+
+		page.getByLabel("Email").fill(email);
+		page.getByLabel("Password").fill(password);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click();
+		page.waitForURL("**/");
+		assertThat(page.getByText(email)).isVisible();
+
+		page.getByLabel("Name").fill("Shop");
+		page.getByLabel("URL").fill("https://shop.example.com/");
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Add monitor")).click();
+		// A new monitor opens its own page.
+		page.waitForURL("**/monitors/*");
+		assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Shop"))).isVisible();
+		// Loaded by htmx once the page is shown.
+		assertThat(page.getByText("Uptime by hour")).isVisible();
+		page.locator(".range button").filter(new Locator.FilterOptions().setHasText("30d")).click();
+		assertThat(page.getByText("Uptime by day")).isVisible();
+		assertThat(page.locator(".range [aria-pressed=true]")).hasText("30d");
+
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Pause")).click();
+		assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Resume"))).isVisible();
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Resume")).click();
+		assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Pause"))).isVisible();
+
+		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("All monitors")).click();
+		assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Shop"))).isVisible();
+	}
+
+	@Test
+	void showsWhyAFormWasRejected() {
+		page.navigate("/login");
+		page.getByLabel("Email").fill("nobody@example.com");
+		page.getByLabel("Password").fill("not the password");
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click();
+		// Proves that htmx sent the CSRF header: without it the answer is 403, not this.
+		assertThat(page.locator("#login-alert")).containsText("Invalid email or password");
+		assertThat(page).hasURL("http://localhost:" + port + "/login");
+	}
+
+}

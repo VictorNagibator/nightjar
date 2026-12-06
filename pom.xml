@@ -32,6 +32,8 @@
 		<spring-modulith.version>2.2.0</spring-modulith.version>
 		<htmx.version>2.0.11</htmx.version>
 		<chartjs.version>4.6.2</chartjs.version>
+		<!-- Browser tests; the first run downloads Chromium. -->
+		<playwright.version>1.65.2</playwright.version>
 		<!-- ./mvnw spring-boot:run starts only the web application. -->
 		<spring-boot.run.skip>true</spring-boot.run.skip>
 	</properties>

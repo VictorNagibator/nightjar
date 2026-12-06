@@ -111,6 +111,9 @@ Requires JDK 25 and Docker.
 ./mvnw verify            # tests use PostgreSQL and Kafka in Testcontainers
 ```
 
+A few tests drive the pages in headless Chromium with Playwright, so that their
+JavaScript runs too; the first run downloads the browser.
+
 Open http://localhost:8080 and create an account. Health check:
 http://localhost:8080/readyz
 

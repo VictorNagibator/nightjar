@@ -16,6 +16,8 @@ COPY mvnw pom.xml ./
 COPY check-engine check-engine
 COPY app app
 COPY checker checker
+# Only a pom, but Maven expects every module it lists.
+COPY coverage coverage
 # Tests need Docker for Testcontainers; run them with ./mvnw verify instead.
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -q -B package -DskipTests -pl ${MODULE} -am \
 	&& java -Djarmode=tools -jar ${MODULE}/target/nightjar-${MODULE}-*.jar extract --layers --launcher \

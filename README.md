@@ -113,6 +113,8 @@ Requires JDK 25 and Docker.
 
 A few tests drive the pages in headless Chromium with Playwright, so that their
 JavaScript runs too; the first run downloads the browser.
+`verify` also writes a coverage report for all modules to
+`coverage/target/site/jacoco-aggregate/index.html`; CI shows the totals on each run.
 
 Open http://localhost:8080 and create an account. Health check:
 http://localhost:8080/readyz

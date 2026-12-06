@@ -25,6 +25,7 @@
 		<module>check-engine</module>
 		<module>app</module>
 		<module>checker</module>
+		<module>coverage</module>
 	</modules>
 
 	<properties>
@@ -34,6 +35,7 @@
 		<chartjs.version>4.6.2</chartjs.version>
 		<!-- Browser tests; the first run downloads Chromium. -->
 		<playwright.version>1.65.2</playwright.version>
+		<jacoco.version>0.8.16</jacoco.version>
 		<!-- ./mvnw spring-boot:run starts only the web application. -->
 		<spring-boot.run.skip>true</spring-boot.run.skip>
 	</properties>
@@ -49,5 +51,30 @@
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
+
+	<build>
+		<plugins>
+			<!-- Test coverage: each module writes target/site/jacoco during verify. -->
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco.version}</version>
+				<executions>
+					<execution>
+						<id>prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>report</id>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
 
 </project>

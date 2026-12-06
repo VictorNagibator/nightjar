@@ -30,6 +30,24 @@ jobs:
       # Testcontainers uses the Docker engine of the runner for PostgreSQL and Kafka.
       - name: Test
         run: ./mvnw -B -ntp verify
+      - name: Coverage summary
+        run: |
+          awk -F, 'NR > 1 {
+                     split($1, group, "/"); module = group[2]
+                     lines[module] += $9; all[module] += $8 + $9; covered += $9; total += $8 + $9
+                     branches += $7; branchTotal += $6 + $7
+                   }
+                   END {
+                     print "### Test coverage\n\n| Module | Lines |\n| --- | ---: |"
+                     for (m in lines) printf "| %s | %.1f%% |\n", m, 100 * lines[m] / all[m]
+                     printf "| **All** | **%.1f%%** (branches %.1f%%) |\n", 100 * covered / total, 100 * branches / branchTotal
+                   }' coverage/target/site/jacoco-aggregate/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: coverage/target/site/jacoco-aggregate/
+          retention-days: 14
       - name: Keep test reports
         if: failure()
         uses: actions/upload-artifact@v7

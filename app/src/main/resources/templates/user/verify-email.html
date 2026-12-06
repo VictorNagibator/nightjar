@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title>Confirm your email · Nightjar</title>
+</head>
+<body>
+<main class="narrow">
+	<h1>Confirm your email</h1>
+	<!--/* A button rather than the link itself: mail scanners open links, but do not press buttons. */-->
+	<form th:fragment="form" class="card form" hx-post="/verify-email" hx-swap="outerHTML" hx-disabled-elt="find button">
+		<p class="alert" role="alert" th:if="${invalid}">This link has expired or was already used.
+			<a th:href="@{/verify-email/resend}">Get a new one</a>.</p>
+		<input type="hidden" name="token" th:value="${token}">
+		<p>Confirm this address to finish creating your account.</p>
+		<div><button type="submit" class="primary">Confirm</button></div>
+	</form>
+</main>
+</body>
+</html>

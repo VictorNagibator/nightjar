@@ -15,6 +15,27 @@ that keep one account from overloading anyone.
 
 The [API page](api.md#signing-in-with-curl) shows these steps with curl.
 
+## Email confirmation and password reset
+
+On when the server can send email (`spring.mail.host`, see
+[Running Nightjar](operations.md#email)); without it, accounts are usable at once and
+passwords cannot be reset.
+
+- A new account must confirm its address before it can sign in. The answer that says
+  so comes only after the password matched, so it reveals nothing to a guesser.
+- Links carry a random 256-bit token, of which only a SHA-256 hash is stored. A link
+  works once: a confirmation for 24 hours, a password reset for one.
+- A link opens a page with a button rather than acting at once: mail scanners open
+  links, but do not press buttons.
+- Asking for a link answers the same whether or not the address has an account, and
+  sends nothing to an unknown one. One address gets at most one email of a kind every
+  two minutes, and one client network may ask 5 times an hour, like registrations.
+- Links point to `nightjar.mail.base-url`, never to the host the request named: that
+  header is the attacker's to choose, and would send the token to their server.
+- A new password signs the account out of every session, and confirms the address,
+  since the link arrived there.
+- Accounts made before confirmation existed count as confirmed.
+
 ## Protection against SSRF
 
 Anyone can make the checker send requests, so it must not reach what lies behind it:

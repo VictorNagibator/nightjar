@@ -12,7 +12,7 @@ the operations still need a session.
 
 | Method and path | Action |
 |---|---|
-| `POST /api/v1/auth/register` | Create an account: `email`, `password` (10 characters to 72 bytes), optionally `timeZone` (IANA, UTC by default) |
+| `POST /api/v1/auth/register` | Create an account: `email`, `password` (10 characters to 72 bytes), optionally `timeZone` (IANA, UTC by default). If the server sends email, the account signs in once the address is confirmed through the emailed link |
 | `POST /api/v1/auth/login` | Sign in with form fields `email` and `password` |
 | `POST /api/v1/auth/logout` | Sign out |
 | `GET /api/v1/auth/me` | The signed-in user and their time zone |

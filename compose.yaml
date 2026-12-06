@@ -38,12 +38,18 @@ services:
       # Served over plain HTTP on localhost, where a Secure cookie may not come back.
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
       NIGHTJAR_TELEGRAM_TOKEN: ${NIGHTJAR_TELEGRAM_TOKEN:-}
+      # New accounts confirm their email; the emails land in Mailpit below.
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: 1025
+      NIGHTJAR_MAIL_BASE_URL: http://localhost:8080
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
       kafka:
+        condition: service_started
+      mailpit:
         condition: service_started
     restart: unless-stopped
 
@@ -78,6 +84,14 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    restart: unless-stopped
+
+  # Catches every email the application sends, and shows it at http://localhost:8025.
+  mailpit:
+    profiles: [app]
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
   # Metrics and a dashboard for the services above:

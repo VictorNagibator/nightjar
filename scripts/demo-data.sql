@@ -18,9 +18,9 @@ DELETE FROM users WHERE lower(email) = 'demo@nightjar.local';
 -- The same history on every run, apart from where "now" falls.
 SELECT setseed(0.42) \g /dev/null
 
-INSERT INTO users (email, password_hash, created_at)
+INSERT INTO users (email, password_hash, created_at, email_verified_at)
 VALUES ('demo@nightjar.local', '{bcrypt}$2b$10$6FVB1jNAylrImDzxLynJmO1etf7KU2zTzTmOBkDMx3NTFrLk5seRO',
-        now() - interval '90 days');
+        now() - interval '90 days', now() - interval '90 days');
 
 CREATE TEMP TABLE demo_monitor (
     name       text PRIMARY KEY,

@@ -47,12 +47,25 @@ class RegistrationThrottle {
 	 * @throws ErrorResponseException with status 429 and {@code Retry-After}
 	 */
 	void check(HttpServletRequest request) {
-		recordAttempt(request).ifPresent((blockedUntil) -> {
+		check(request, "address:", "Too many registrations from this address; try again in %d seconds");
+	}
+
+	/**
+	 * Counts a request for an email, such as a new confirmation link, with the same
+	 * limit: each costs an email to an address that the client chooses.
+	 * @throws ErrorResponseException with status 429 and {@code Retry-After}
+	 */
+	void checkEmailRequest(HttpServletRequest request) {
+		check(request, "email:", "Too many requests from this address; try again in %d seconds");
+	}
+
+	private void check(HttpServletRequest request, String scope, String message) {
+		recordAttempt(request, scope).ifPresent((blockedUntil) -> {
 			// Rounded up, so that a client that waits as told is let in.
 			long seconds = Math.max(1, Duration.between(clock.instant(), blockedUntil).toSeconds() + 1);
 			var ex = new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS,
 					ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
-							"Too many registrations from this address; try again in %d seconds".formatted(seconds)),
+							message.formatted(seconds)),
 					null);
 			ex.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
 			throw ex;
@@ -64,7 +77,7 @@ class RegistrationThrottle {
 	 * concurrent attempts cannot overshoot it.
 	 * @return when registrations become possible again, or empty if this one may proceed
 	 */
-	private Optional<Instant> recordAttempt(HttpServletRequest request) {
+	private Optional<Instant> recordAttempt(HttpServletRequest request, String scope) {
 		Instant now = clock.instant();
 		Window window = jdbc.sql("""
 				INSERT INTO registration_attempts (key_hash, attempts, window_start) VALUES (:key, 1, :now)
@@ -75,7 +88,7 @@ class RegistrationThrottle {
 				                        THEN registration_attempts.window_start ELSE :now END
 				RETURNING attempts, window_start
 				""")
-			.param("key", hash("address:" + ClientNetwork.of(request)))
+			.param("key", hash(scope + ClientNetwork.of(request)))
 			.param("now", utc(now))
 			.param("expired", utc(now.minus(properties.window())))
 			.query((rs, row) -> new Window(rs.getInt("attempts"),

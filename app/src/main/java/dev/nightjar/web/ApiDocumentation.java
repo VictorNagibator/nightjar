@@ -105,7 +105,7 @@ class ApiDocumentation {
 						new MediaType().schema(form))))
 			.responses(new ApiResponses().addApiResponse("204", new ApiResponse().description("Signed in"))
 				.addApiResponse("401", problem("Wrong email or password"))
-				.addApiResponse("403", problem("Missing or wrong X-XSRF-TOKEN header"))
+				.addApiResponse("403", problem("Missing or wrong X-XSRF-TOKEN header, or the email is not confirmed"))
 				.addApiResponse("429", problem("Too many failures; see Retry-After")));
 	}
 

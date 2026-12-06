@@ -28,9 +28,12 @@ class AccountController {
 
 	private final RegistrationThrottle throttle;
 
-	AccountController(UserAccounts accounts, RegistrationThrottle throttle) {
+	private final AccountEmails emails;
+
+	AccountController(UserAccounts accounts, RegistrationThrottle throttle, AccountEmails emails) {
 		this.accounts = accounts;
 		this.throttle = throttle;
+		this.emails = emails;
 	}
 
 	/** Every valid attempt counts towards the limit, including one with a taken email. */
@@ -39,14 +42,16 @@ class AccountController {
 	@SecurityRequirements // open to anyone
 	Account register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
 		throttle.check(httpRequest);
-		long id = accounts.register(request.email(), request.password(), request.zone())
+		long id = accounts.register(request.email(), request.password(), request.zone(), !emails.enabled())
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This email is already registered"));
-		return new Account(id, request.email(), request.zone().getId());
+		emails.sendVerification(id, request.email());
+		return new Account(id, request.email(), request.zone().getId(), !emails.enabled());
 	}
 
 	@GetMapping("/me")
 	Account me(@AuthenticationPrincipal UserPrincipal user) {
-		return new Account(user.id(), user.getUsername(), accounts.of(user.id()).getId());
+		return new Account(user.id(), user.getUsername(), accounts.of(user.id()).getId(),
+				accounts.isVerified(user.id()));
 	}
 
 	/** Replaces the settings of the signed-in user's account. */
@@ -56,8 +61,12 @@ class AccountController {
 		return me(user);
 	}
 
-	/** @param timeZone in which days start, for daily statistics, status pages and alerts */
-	record Account(long id, String email, String timeZone) {
+	/**
+	 * @param timeZone in which days start, for daily statistics, status pages and alerts
+	 * @param emailVerified false until the link sent to the address is followed; such an
+	 * account cannot sign in while this server sends email
+	 */
+	record Account(long id, String email, String timeZone, boolean emailVerified) {
 	}
 
 }

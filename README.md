@@ -38,7 +38,7 @@ for the pages; Prometheus and Grafana.
   counts neither for nor against a site.
 - **Public status pages** with 90 days of daily uptime, cacheable by any proxy or CDN.
 - **Safe to open to strangers:** SSRF protection at connect time, per-address
-  connection limits, login and registration throttling.
+  connection limits, login and registration throttling, confirmed email addresses.
 - **Scales out:** any number of web instances share one database without a
   coordinator, and checker services take work from Kafka.
 - **Observable:** Prometheus metrics and a ready-made Grafana dashboard.
@@ -54,8 +54,9 @@ docker compose --profile app up
 This starts the web application, a checker service, Kafka between them and
 PostgreSQL (see [How it works](#how-it-works)), using the images of the [latest
 release](https://github.com/VictorNagibator/nightjar/releases/latest). Open
-http://localhost:8080 and create an account. Add `--build` to build the code of your
-checkout instead; the first build takes a few minutes. Data stays in a Docker volume
+http://localhost:8080 and create an account; the email that confirms it arrives in
+Mailpit at http://localhost:8025. Add `--build` to build the code of your checkout
+instead; the first build takes a few minutes. Data stays in a Docker volume
 until `docker compose down -v`. To get Telegram alerts, set `NIGHTJAR_TELEGRAM_TOKEN`
 first (see [Telegram](docs/operations.md#telegram)).
 

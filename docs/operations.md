@@ -19,7 +19,7 @@ application needs:
   address rather than the proxy's. Set it only if the proxy is the sole way in: the
   header is trusted from any private address, and in Docker a client that bypasses
   the proxy arrives from one, free to claim any address.
-- Optionally `NIGHTJAR_TELEGRAM_TOKEN`.
+- Optionally `NIGHTJAR_TELEGRAM_TOKEN`, and a mail server (see [Email](#email)).
 - For checker services: `NIGHTJAR_CHECKS_TRANSPORT=kafka` and
   `SPRING_KAFKA_BOOTSTRAP_SERVERS`, which a checker needs as well. Topics are created
   with 6 partitions (`nightjar.checks.partitions`), enough for 6 checkers.
@@ -60,6 +60,22 @@ Tags have only a few values each: monitors and users are never told apart, which
 make a series of each. The counts of monitors, open incidents and waiting alerts come
 from the database every 30 seconds, so every instance reports the same: the dashboard
 takes their maximum, not their sum.
+
+## Email
+
+With a mail server, new accounts confirm their address and users can reset a
+forgotten password ([details](security.md#email-confirmation-and-password-reset)):
+
+- `SPRING_MAIL_HOST`, `_PORT`, `_USERNAME` and `_PASSWORD`, as for any Spring Boot
+  application; `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true` where the server
+  wants it.
+- `NIGHTJAR_MAIL_BASE_URL`, where users reach the application, for the links:
+  `https://nightjar.example.com`. The application does not start without it once a
+  mail host is set.
+- `NIGHTJAR_MAIL_FROM`, the sender, `Nightjar <nightjar@localhost>` by default.
+
+Emails go out while the request waits, with 5-second timeouts. If the server does not
+take one, the user can ask again at once. Compose sends them to Mailpit.
 
 ## Telegram
 

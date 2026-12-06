@@ -19,6 +19,9 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.AuthenticationException;
@@ -39,7 +42,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * {@code XSRF-TOKEN} cookie in the {@code X-XSRF-TOKEN} header.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({ LoginProperties.class, RegistrationProperties.class })
+@EnableConfigurationProperties({ LoginProperties.class, RegistrationProperties.class, MailProperties.class })
 class SecurityConfiguration {
 
 	private static final String LOGIN_URL = "/api/v1/auth/login";
@@ -79,6 +82,9 @@ class SecurityConfiguration {
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/register").permitAll()
 			.requestMatchers(HttpMethod.GET, LOGIN_PAGE, "/register").permitAll()
+			// Reached from emails, by people who cannot sign in.
+			.requestMatchers("/verify-email", "/verify-email/resend", "/password-reset", "/password-reset/confirm")
+			.permitAll()
 			.requestMatchers("/livez", "/readyz", "/error", "/css/**", "/js/**", "/webjars/**", "/favicon.svg")
 			.permitAll()
 			// The API description; the code is public anyway.
@@ -99,6 +105,12 @@ class SecurityConfiguration {
 				response.setStatus(HttpStatus.NO_CONTENT.value());
 			})
 			.failureHandler((request, response, ex) -> {
+				if (ex instanceof DisabledException) {
+					// The password was right: nothing to guess here.
+					problems.send(request, response, HttpStatus.FORBIDDEN,
+							"Confirm your email address first: follow the link we sent you");
+					return;
+				}
 				throttle.recordFailure(request);
 				problems.send(request, response, HttpStatus.UNAUTHORIZED, "Invalid email or password");
 			}));
@@ -145,6 +157,24 @@ class SecurityConfiguration {
 	 * BCrypt for new hashes. A stored value without a recognised prefix, such as
 	 * {@code !}, never matches any password.
 	 */
+	/**
+	 * Tells an unconfirmed account apart only after its password matched, so that the
+	 * answer reveals nothing to someone who does not know the password.
+	 */
+	@Bean
+	AuthenticationProvider authenticationProvider(UserAccounts accounts, PasswordEncoder passwordEncoder) {
+		var provider = new DaoAuthenticationProvider(accounts);
+		provider.setPasswordEncoder(passwordEncoder);
+		provider.setPreAuthenticationChecks((user) -> {
+		});
+		provider.setPostAuthenticationChecks((user) -> {
+			if (!user.isEnabled()) {
+				throw new DisabledException("The email address is not confirmed");
+			}
+		});
+		return provider;
+	}
+
 	@Bean
 	PasswordEncoder passwordEncoder() {
 		var encoder = (DelegatingPasswordEncoder) PasswordEncoderFactories.createDelegatingPasswordEncoder();

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title th:text="|${heading} · Nightjar|">Reset your password · Nightjar</title>
+</head>
+<body>
+<main class="narrow">
+	<h1 th:text="${heading}">Reset your password</h1>
+	<!--/* The same answer whether or not the address has an account. */-->
+	<form th:fragment="form" class="card form" th:attr="hx-post=${action}" hx-swap="outerHTML"
+			hx-disabled-elt="find button">
+		<p class="notice" role="status" th:if="${sent}" th:text="${sent}">If the address has an account, a link is on
+			its way.</p>
+		<p class="alert" role="alert" th:if="${alert}" th:text="${alert}">Too many requests</p>
+		<p th:text="${explanation}">Enter the email of your account, and we will send you a link to choose a new
+			password.</p>
+		<label>Email
+			<input type="email" name="email" autocomplete="username" required maxlength="254" autofocus>
+		</label>
+		<div><button type="submit" class="primary">Send the link</button></div>
+	</form>
+	<p class="muted"><a th:href="@{/login}">Back to signing in</a></p>
+</main>
+</body>
+</html>

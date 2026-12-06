@@ -19,25 +19,73 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 
 	private final PasswordEncoder passwordEncoder;
 
-	UserAccounts(JdbcClient jdbc, PasswordEncoder passwordEncoder) {
+	private final AccountMail mail;
+
+	UserAccounts(JdbcClient jdbc, PasswordEncoder passwordEncoder, AccountMail mail) {
 		this.jdbc = jdbc;
 		this.passwordEncoder = passwordEncoder;
+		this.mail = mail;
 	}
 
-	/** @return the new user's id, or empty if the email is already registered */
-	Optional<Long> register(String email, String password, ZoneId timeZone) {
+	/**
+	 * @param verified whether the email counts as confirmed from the start: when this
+	 * server sends no email, nobody could confirm it
+	 * @return the new user's id, or empty if the email is already registered
+	 */
+	Optional<Long> register(String email, String password, ZoneId timeZone, boolean verified) {
 		// Hashed before the duplicate check, so both outcomes take the same time.
 		String hash = passwordEncoder.encode(password);
 		return jdbc.sql("""
-				INSERT INTO users (email, password_hash, time_zone) VALUES (:email, :hash, :zone)
+				INSERT INTO users (email, password_hash, time_zone, email_verified_at)
+				VALUES (:email, :hash, :zone, CASE WHEN :verified THEN now() END)
 				ON CONFLICT (lower(email)) DO NOTHING
 				RETURNING id
 				""")
 			.param("email", email)
 			.param("hash", hash)
 			.param("zone", timeZone.getId())
+			.param("verified", verified)
 			.query(Long.class)
 			.optional();
+	}
+
+	Optional<Account> findByEmail(String email) {
+		return jdbc.sql("SELECT id, email, email_verified_at IS NOT NULL AS verified FROM users WHERE lower(email) = lower(?)")
+			.param(email.strip())
+			.query(Account.class)
+			.optional();
+	}
+
+	boolean isVerified(long userId) {
+		return jdbc.sql("SELECT email_verified_at IS NOT NULL FROM users WHERE id = ?")
+			.param(userId)
+			.query(Boolean.class)
+			.optional()
+			.orElse(false);
+	}
+
+	/** @return the user's email, or empty if the user no longer exists */
+	Optional<String> markVerified(long userId) {
+		return jdbc.sql("""
+				UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = ?
+				RETURNING email
+				""").param(userId).query(String.class).optional();
+	}
+
+	/**
+	 * Sets a new password and signs the user out everywhere: whoever knew the old one
+	 * may be signed in.
+	 */
+	void changePassword(long userId, String password) {
+		String email = jdbc.sql("UPDATE users SET password_hash = ? WHERE id = ? RETURNING email")
+			.params(passwordEncoder.encode(password), userId)
+			.query(String.class)
+			.single();
+		// Sessions name their user by the email as stored.
+		jdbc.sql("DELETE FROM spring_session WHERE principal_name = ?").param(email).update();
+	}
+
+	record Account(long id, String email, boolean verified) {
 	}
 
 	@Override
@@ -54,12 +102,19 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 		jdbc.sql("UPDATE users SET time_zone = ? WHERE id = ?").params(timeZone.getId(), userId).update();
 	}
 
+	/**
+	 * A user whose email awaits confirmation is disabled while this server sends email;
+	 * should it stop, nobody could confirm, so everyone is let in.
+	 */
 	@Override
 	public UserPrincipal loadUserByUsername(String email) {
-		return jdbc.sql("SELECT id, email, password_hash FROM users WHERE lower(email) = lower(:email)")
+		return jdbc.sql("""
+				SELECT id, email, password_hash, email_verified_at IS NOT NULL AS verified
+				FROM users WHERE lower(email) = lower(:email)
+				""")
 			.param("email", email.strip())
 			.query((rs, row) -> new UserPrincipal(rs.getLong("id"), rs.getString("email"),
-					rs.getString("password_hash")))
+					rs.getString("password_hash"), rs.getBoolean("verified") || !mail.enabled()))
 			.optional()
 			.orElseThrow(() -> new UsernameNotFoundException("No user with this email"));
 	}

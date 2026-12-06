@@ -23,10 +23,18 @@ final class UserPrincipal implements UserDetails, CredentialsContainer {
 
 	private String passwordHash;
 
+	/** False while the email awaits confirmation, if this server sends email. */
+	private final boolean enabled;
+
 	UserPrincipal(long id, String email, String passwordHash) {
+		this(id, email, passwordHash, true);
+	}
+
+	UserPrincipal(long id, String email, String passwordHash, boolean enabled) {
 		this.id = id;
 		this.email = email;
 		this.passwordHash = passwordHash;
+		this.enabled = enabled;
 	}
 
 	long id() {
@@ -46,6 +54,11 @@ final class UserPrincipal implements UserDetails, CredentialsContainer {
 	@Override
 	public Collection<? extends GrantedAuthority> getAuthorities() {
 		return List.of();
+	}
+
+	@Override
+	public boolean isEnabled() {
+		return enabled;
 	}
 
 	@Override

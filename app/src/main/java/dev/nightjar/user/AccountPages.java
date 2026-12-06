@@ -2,6 +2,7 @@ package dev.nightjar.user;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import dev.nightjar.web.Htmx;
 import dev.nightjar.web.PageController;
@@ -25,13 +26,17 @@ class AccountPages {
 
 	private final RegistrationThrottle throttle;
 
-	AccountPages(UserAccounts accounts, RegistrationThrottle throttle) {
+	private final AccountEmails emails;
+
+	AccountPages(UserAccounts accounts, RegistrationThrottle throttle, AccountEmails emails) {
 		this.accounts = accounts;
 		this.throttle = throttle;
+		this.emails = emails;
 	}
 
 	@GetMapping(SecurityConfiguration.LOGIN_PAGE)
-	String login() {
+	String login(Model model) {
+		model.addAttribute("mailEnabled", emails.enabled());
 		return "user/login";
 	}
 
@@ -56,11 +61,13 @@ class AccountPages {
 			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
 			return form(model, response, HttpStatus.TOO_MANY_REQUESTS, Map.of(), ex.getBody().getDetail());
 		}
-		if (accounts.register(form.email(), form.password(), form.zone()).isEmpty()) {
+		Optional<Long> id = accounts.register(form.email(), form.password(), form.zone(), !emails.enabled());
+		if (id.isEmpty()) {
 			return form(model, response, HttpStatus.CONFLICT, Map.of("email", "This email is already registered"),
 					null);
 		}
-		Htmx.redirect(response, SecurityConfiguration.LOGIN_PAGE + "?registered");
+		emails.sendVerification(id.get(), form.email());
+		Htmx.redirect(response, SecurityConfiguration.LOGIN_PAGE + (emails.enabled() ? "?confirm" : "?registered"));
 		return form(model, response, HttpStatus.OK, Map.of(), null);
 	}
 

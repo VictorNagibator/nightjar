@@ -3,6 +3,11 @@
 Everything the pages do is also available as JSON under `/api/v1`. The API uses the
 same session cookie and CSRF token as the browser; see [Security](security.md#authentication).
 
+The running application describes the API in OpenAPI 3.1 at `/v3/api-docs` and shows
+it in Swagger UI at http://localhost:8080/swagger-ui.html, where requests can be tried
+out once you are signed in: Swagger UI sends the CSRF header itself. Both are public;
+the operations still need a session.
+
 ## Endpoints
 
 | Method and path | Action |

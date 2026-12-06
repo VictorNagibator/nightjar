@@ -1,5 +1,7 @@
 package dev.nightjar.user;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
@@ -15,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Login and logout are handled by Spring Security, see {@link SecurityConfiguration}. */
 @RestController
+@Tag(name = "Account", description = "Registering, signing in and out")
 @RequestMapping("/api/v1/auth")
 class AccountController {
 
@@ -30,6 +33,7 @@ class AccountController {
 	/** Every valid attempt counts towards the limit, including one with a taken email. */
 	@PostMapping("/register")
 	@ResponseStatus(HttpStatus.CREATED)
+	@SecurityRequirements // open to anyone
 	Account register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
 		throttle.check(httpRequest);
 		long id = accounts.register(request.email(), request.password())

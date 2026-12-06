@@ -3,6 +3,7 @@ package dev.nightjar.notification;
 import java.time.Instant;
 
 import dev.nightjar.user.CurrentUser;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Tag(name = "Telegram", description = "Connecting a Telegram chat for alerts")
 @RequestMapping("/api/v1/telegram")
 class TelegramController {
 

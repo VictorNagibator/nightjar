@@ -58,7 +58,20 @@ management:
       percentiles-histogram:
         http.server.requests: true
 
+# The API description at /v3/api-docs and Swagger UI at /swagger-ui.html, public.
+springdoc:
+  paths-to-match: /api/**
+  swagger-ui:
+    # Sends the XSRF-TOKEN cookie back as the X-XSRF-TOKEN header, like the pages.
+    csrf:
+      enabled: true
+    # Without the top bar, whose logo needs an inline style that the CSP forbids.
+    layout: BaseLayout
+    tags-sorter: alpha
+
 nightjar:
+  # Filled in by the build.
+  version: "@project.version@"
   telegram:
     token: ${NIGHTJAR_TELEGRAM_TOKEN:}
 

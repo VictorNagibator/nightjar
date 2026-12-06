@@ -36,6 +36,7 @@
 		<!-- Browser tests; the first run downloads Chromium. -->
 		<playwright.version>1.65.2</playwright.version>
 		<jacoco.version>0.8.16</jacoco.version>
+		<springdoc.version>3.2.1</springdoc.version>
 		<!-- ./mvnw spring-boot:run starts only the web application. -->
 		<spring-boot.run.skip>true</spring-boot.run.skip>
 	</properties>

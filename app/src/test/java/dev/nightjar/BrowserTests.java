@@ -119,6 +119,15 @@ class BrowserTests {
 		assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Shop"))).isVisible();
 	}
 
+	/** Swagger UI runs under the same Content Security Policy as the pages. */
+	@Test
+	void showsTheApiInSwaggerUi() {
+		page.navigate("/swagger-ui.html");
+		assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Nightjar API")))
+			.isVisible();
+		assertThat(page.getByText("/api/v1/monitors").first()).isVisible();
+	}
+
 	@Test
 	void showsWhyAFormWasRejected() {
 		page.navigate("/login");

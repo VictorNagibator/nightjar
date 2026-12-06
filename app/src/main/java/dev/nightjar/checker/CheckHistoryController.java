@@ -8,6 +8,7 @@ import java.util.List;
 import dev.nightjar.engine.CheckResult;
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "Checks", description = "The results of each check")
 class CheckHistoryController {
 
 	private final CheckHistory history;

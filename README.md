@@ -99,7 +99,7 @@ Without Kafka, the application checks the monitors itself.
 | [Architecture decisions](docs/decisions/README.md) | Why: `SKIP LOCKED` claiming, the alert outbox, checkers without a database, optional Kafka |
 | [Outages, uptime and status pages](docs/uptime.md) | What counts as an outage, how uptime is measured, what a status page shows |
 | [Security](docs/security.md) | Sessions and CSRF, SSRF protection, rate limits |
-| [REST API](docs/api.md) | Endpoints and a curl walkthrough |
+| [REST API](docs/api.md) | Endpoints, Swagger UI and a curl walkthrough |
 | [Running Nightjar](docs/operations.md) | Images and settings for production, metrics and Grafana, Telegram |
 
 ## Development

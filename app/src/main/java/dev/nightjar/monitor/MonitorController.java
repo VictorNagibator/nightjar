@@ -3,6 +3,7 @@ package dev.nightjar.monitor;
 import java.net.URI;
 
 import dev.nightjar.user.CurrentUser;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "Monitors", description = "What to check, and how often")
 @RequestMapping("/api/v1/monitors")
 class MonitorController {
 
@@ -35,6 +37,7 @@ class MonitorController {
 	}
 
 	@PostMapping
+	@ResponseStatus(HttpStatus.CREATED)
 	ResponseEntity<MonitorResponse> create(@Valid @RequestBody CreateMonitorRequest request) {
 		Monitor monitor = service.create(currentUser.id(), request.toSettings());
 		return ResponseEntity.created(URI.create("/api/v1/monitors/" + monitor.getId()))

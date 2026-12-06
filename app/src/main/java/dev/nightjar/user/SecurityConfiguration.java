@@ -81,6 +81,9 @@ class SecurityConfiguration {
 			.requestMatchers(HttpMethod.GET, LOGIN_PAGE, "/register").permitAll()
 			.requestMatchers("/livez", "/readyz", "/error", "/css/**", "/js/**", "/webjars/**", "/favicon.svg")
 			.permitAll()
+			// The API description; the code is public anyway.
+			.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
+			.permitAll()
 			.anyRequest().authenticated());
 		// A form post, shared by the API and the pages.
 		http.formLogin((login) -> login.loginPage(LOGIN_PAGE)

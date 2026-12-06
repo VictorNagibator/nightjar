@@ -7,6 +7,7 @@ import java.util.List;
 
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Tag(name = "Statistics", description = "Uptime and response times")
 @RequestMapping("/api/v1/monitors/{id}")
 class StatsController {
 

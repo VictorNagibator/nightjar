@@ -26,7 +26,7 @@ for the pages; Prometheus and Grafana.
 </tr>
 </table>
 
-<sub>The screenshots show generated demo data.</sub>
+<sub>The screenshots show the generated history of [`scripts/demo-data.sql`](scripts/demo-data.sql); see [Try it](#try-it).</sub>
 
 ## Features
 

@@ -91,6 +91,9 @@ Kafka is optional. With `nightjar.checks.transport=local`, the default, the web
 application checks the monitors itself, which is how it runs in development and in
 most tests.
 
+The reasons behind these choices, and what they cost, are recorded in
+[architecture decisions](docs/decisions/README.md).
+
 ## Development
 
 Requires JDK 25 and Docker.

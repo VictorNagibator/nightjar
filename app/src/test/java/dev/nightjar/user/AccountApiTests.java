@@ -6,6 +6,8 @@ import dev.nightjar.TestcontainersConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,6 +25,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -254,6 +257,60 @@ class AccountApiTests {
 			.header("X-XSRF-TOKEN", "forged")
 			.param("email", EMAIL)
 			.param("password", PASSWORD)).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void keepsTheTimeZoneChosenAtRegistration() throws Exception {
+		registerWithBody(body(EMAIL, PASSWORD, "Asia/Novosibirsk")).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.timeZone").value("Asia/Novosibirsk"));
+		Cookie session = lastCookie(login(EMAIL, PASSWORD).andReturn(), "SESSION");
+
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(jsonPath("$.timeZone").value("Asia/Novosibirsk"));
+	}
+
+	@Test
+	void startsInUtcWithoutATimeZone() throws Exception {
+		register(EMAIL, PASSWORD).andExpect(jsonPath("$.timeZone").value("UTC"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Mars/Olympus_Mons", "+03:00", "europe/berlin" })
+	void refusesUnknownTimeZones(String zone) throws Exception {
+		registerWithBody(body(EMAIL, PASSWORD, zone)).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[0].field").value("timeZone"));
+	}
+
+	@Test
+	void changesTheTimeZone() throws Exception {
+		register(EMAIL, PASSWORD);
+		MvcResult login = login(EMAIL, PASSWORD).andReturn();
+		Cookie session = lastCookie(login, "SESSION");
+		Cookie token = lastCookie(login, "XSRF-TOKEN");
+
+		mvc.perform(put("/api/v1/auth/me").cookie(session, token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"timeZone\": \"America/Sao_Paulo\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.timeZone").value("America/Sao_Paulo"));
+		mvc.perform(get("/api/v1/auth/me").cookie(session))
+			.andExpect(jsonPath("$.timeZone").value("America/Sao_Paulo"));
+
+		mvc.perform(put("/api/v1/auth/me").cookie(session, token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"timeZone\": \"Nowhere\"}")).andExpect(status().isBadRequest());
+	}
+
+	private ResultActions registerWithBody(String body) throws Exception {
+		return mvc.perform(post("/api/v1/auth/register").cookie(xsrf)
+			.header("X-XSRF-TOKEN", xsrf.getValue())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body));
+	}
+
+	private static String body(String email, String password, String timeZone) {
+		return "{\"email\": \"%s\", \"password\": \"%s\", \"timeZone\": \"%s\"}".formatted(email, password, timeZone);
 	}
 
 	private ResultActions register(String email, String password) throws Exception {

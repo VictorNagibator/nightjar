@@ -3,7 +3,7 @@ package dev.nightjar.stats;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,27 +23,24 @@ public class UptimeHistory {
 	}
 
 	/**
-	 * The monitor's uptime over the last {@code days} UTC days, today included, and over
-	 * the whole of them. The caller decides who may see it.
+	 * The monitor's uptime over the last {@code days} days in the given zone, today
+	 * included, and over the whole of them. The caller decides who may see it.
 	 */
-	public History lastDays(long monitorId, int days) {
+	public History lastDays(long monitorId, int days, ZoneId zone) {
 		Instant now = clock.instant();
-		Instant first = now.truncatedTo(ChronoUnit.DAYS).minus(days - 1, ChronoUnit.DAYS);
-		List<HourlyStat> hours = stats.find(monitorId, first, now);
+		List<Instant> bounds = LocalDays.bounds(now, zone, days);
+		List<List<HourlyStat>> grouped = LocalDays.group(stats.find(monitorId, bounds.getFirst(), now), bounds);
 		List<Day> result = new ArrayList<>(days);
 		long observed = 0;
 		long down = 0;
-		int next = 0;
 		for (int i = 0; i < days; i++) {
-			Instant end = first.plus(i + 1, ChronoUnit.DAYS);
 			long dayObserved = 0;
 			long dayDown = 0;
-			while (next < hours.size() && hours.get(next).hour().isBefore(end)) {
-				dayObserved += hours.get(next).observedMs();
-				dayDown += hours.get(next).downMs();
-				next++;
+			for (HourlyStat hour : grouped.get(i)) {
+				dayObserved += hour.observedMs();
+				dayDown += hour.downMs();
 			}
-			result.add(new Day(first.plus(i, ChronoUnit.DAYS), dayObserved, dayDown));
+			result.add(new Day(bounds.get(i), dayObserved, dayDown));
 			observed += dayObserved;
 			down += dayDown;
 		}

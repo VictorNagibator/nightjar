@@ -43,7 +43,7 @@
 		</div>
 		<p class="muted footnote">Updated <time th:datetime="${status.updatedAt()}"
 			th:text="${status.updatedAt()}">2026-12-05T12:00:00Z</time>. Uptime counts only the time a service was
-			watched.</p>
+			watched. Days and times are in <span th:text="${status.timeZone()}">UTC</span> time.</p>
 	</div>
 </main>
 </body>

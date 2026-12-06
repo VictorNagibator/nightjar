@@ -1,7 +1,9 @@
 package dev.nightjar.statuspage;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
@@ -128,6 +130,19 @@ class StatusPageTests {
 					containsString("https://blog.example.com/"), containsString("All services are operating normally"))))
 			.andExpect(content().string(allOf(not(containsString("shop.example.com")), not(containsString("Secret")),
 					not(containsString("user@example.com")), not(containsString("Sign out")))));
+	}
+
+	@Test
+	void countsDaysInTheOwnersTimeZone() throws Exception {
+		jdbc.sql("UPDATE users SET time_zone = 'Asia/Tokyo' WHERE id = ?").param(currentUser.id()).update();
+		long page = insertPage(currentUser.id(), slug);
+		jdbc.sql("INSERT INTO status_page_monitors (status_page_id, monitor_id) VALUES (?, ?)").params(page, shop).update();
+		Instant today = LocalDate.now(ZoneId.of("Asia/Tokyo")).atStartOfDay(ZoneId.of("Asia/Tokyo")).toInstant();
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous()))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("data-time-zone=\"Asia/Tokyo\""),
+					containsString("data-start=\"" + today + "\""), containsString("in <span>Asia/Tokyo</span> time"))));
 	}
 
 	@Test

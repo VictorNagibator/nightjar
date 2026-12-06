@@ -72,7 +72,8 @@ Set `nightjar.checks.enabled=false` to run an instance without scheduled checks.
   `checker` by URL, so no module needs another's internals.
 - The Content Security Policy allows no inline scripts or styles, and htmx is set not
   to evaluate scripts or expressions in the markup it loads.
-- Times are sent in UTC and shown in the viewer's time zone. Daily statistics are
-  grouped by days in UTC.
+- Times are sent in UTC and shown in the account's time zone, which registration
+  takes from the browser and the account page changes. Visitors of a status page see
+  its owner's. See [time zones](uptime.md#time-zones).
 - Charts follow a validated colour palette, light and dark. Statuses always have a word
   and a shape, not only a colour, and every chart has a table of the same values.

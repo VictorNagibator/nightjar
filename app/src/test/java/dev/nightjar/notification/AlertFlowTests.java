@@ -95,6 +95,16 @@ class AlertFlowTests {
 	void cleanUp() {
 		jdbc.sql("DELETE FROM monitors").update();
 		jdbc.sql("DELETE FROM telegram_links").update();
+		jdbc.sql("UPDATE users SET time_zone = 'UTC'").update();
+	}
+
+	@Test
+	void tellsTheTimeInTheOwnersZone() {
+		jdbc.sql("UPDATE users SET time_zone = 'Asia/Kolkata' WHERE id = ?").param(currentUser.id()).update();
+		goDown();
+		sender.sendDue();
+
+		assertThat(telegram.sent.getFirst()).contains("2026-01-01 05:30:00 (Asia/Kolkata)");
 	}
 
 	@Test
@@ -106,7 +116,7 @@ class AlertFlowTests {
 
 		assertThat(telegram.sent).hasSize(1);
 		assertThat(telegram.sent.getFirst()).contains("\"chat_id\":42", "Shop is down", "Connection failed",
-				"2026-01-01 00:00:00 UTC");
+				"2026-01-01 00:00:00 (UTC)");
 
 		record(3_725, null);
 		sender.sendDue();

@@ -1,7 +1,9 @@
 package dev.nightjar;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 import dev.nightjar.user.CurrentUser;
@@ -154,6 +156,37 @@ class PageTests {
 		mvc.perform(htmx(get("/monitors/uptime-summary")).param("id", String.valueOf(foreign)))
 			.andExpect(status().isNotFound());
 		mvc.perform(get("/")).andExpect(content().string(not(containsString("Secret"))));
+	}
+
+	@Test
+	void showsDailyUptimeInTheUsersTimeZone() throws Exception {
+		jdbc.sql("UPDATE users SET time_zone = 'America/New_York' WHERE id = ?").param(currentUser.id()).update();
+		ZoneId zone = ZoneId.of("America/New_York");
+		Instant today = LocalDate.now(zone).atStartOfDay(zone).toInstant();
+
+		mvc.perform(htmx(get("/monitors/{id}/stats-panel", monitor).param("range", "30d")))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("data-start=\"" + today + "\"")));
+		mvc.perform(get("/monitors/{id}", monitor))
+			.andExpect(content().string(containsString("data-time-zone=\"America/New_York\"")));
+	}
+
+	@Test
+	void changesTheTimeZoneOnTheAccountPage() throws Exception {
+		long userId = currentUser.id();
+		mvc.perform(get("/account"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("<option value=\"UTC\" selected=\"selected\">UTC</option>")));
+
+		mvc.perform(htmx(post("/account")).with(xsrf()).param("timeZone", "Europe/Lisbon"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("Saved"),
+					containsString("<option value=\"Europe/Lisbon\" selected=\"selected\">"))));
+		mvc.perform(htmx(post("/account")).with(xsrf()).param("timeZone", "Atlantis/Capital"))
+			.andExpect(status().isUnprocessableContent());
+
+		assertThat(jdbc.sql("SELECT time_zone FROM users WHERE id = ?").param(userId).query(String.class)
+			.single()).isEqualTo("Europe/Lisbon");
 	}
 
 	@Test

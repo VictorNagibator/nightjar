@@ -63,7 +63,9 @@ class BrowserTests {
 
 	@BeforeEach
 	void open() {
-		context = browser.newContext(new Browser.NewContextOptions().setBaseURL("http://localhost:" + port));
+		// Not UTC, so that a time zone taken from the browser can be told apart.
+		context = browser.newContext(new Browser.NewContextOptions().setBaseURL("http://localhost:" + port)
+			.setTimezoneId("Asia/Novosibirsk"));
 		page = context.newPage();
 		page.onPageError(scriptErrors::add);
 		page.onConsoleMessage((message) -> {
@@ -117,6 +119,10 @@ class BrowserTests {
 
 		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("All monitors")).click();
 		assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Shop"))).isVisible();
+
+		// Registration took the browser's time zone.
+		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(email)).click();
+		assertThat(page.getByLabel("Time zone")).hasValue("Asia/Novosibirsk");
 	}
 
 	/** Swagger UI runs under the same Content Security Policy as the pages. */

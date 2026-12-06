@@ -21,6 +21,8 @@
 			<span class="hint">At least 10 characters</span>
 		</label>
 		<p class="field-error" th:if="${passwordError}" th:text="${passwordError}">Too short</p>
+		<!--/* Filled in with the browser's zone; it can be changed later. */-->
+		<input type="hidden" name="timeZone" data-browser-zone-input>
 		<button type="submit" class="primary">Create account</button>
 	</form>
 	<p class="muted">Already registered? <a th:href="@{/login}">Sign in</a></p>

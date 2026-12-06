@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="page(title, content)">
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="page(title, content)"
+	th:attr="data-time-zone=${timeZone}">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,7 +25,7 @@
 			<a th:href="@{/settings}">Alerts</a>
 		</nav>
 		<div th:if="${userEmail}" class="account">
-			<span class="muted" th:text="${userEmail}">me@example.com</span>
+			<a class="muted" th:href="@{/account}" th:text="${userEmail}" title="Account">me@example.com</a>
 			<button type="button" class="link" hx-post="/api/v1/auth/logout">Sign out</button>
 		</div>
 	</header>

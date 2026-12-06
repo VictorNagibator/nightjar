@@ -2,6 +2,7 @@ package dev.nightjar.statuspage;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +13,7 @@ import java.util.stream.Collectors;
 import dev.nightjar.monitor.MonitorState;
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.stats.UptimeHistory;
+import dev.nightjar.user.UserTimeZones;
 
 import org.springframework.stereotype.Component;
 
@@ -38,15 +40,19 @@ class PublicStatusCache {
 
 	private final UptimeHistory uptime;
 
+	private final UserTimeZones timeZones;
+
 	private final StatusPageProperties properties;
 
 	private final Clock clock;
 
-	PublicStatusCache(StatusPages pages, Monitors monitors, UptimeHistory uptime, StatusPageProperties properties,
+	PublicStatusCache(StatusPages pages, Monitors monitors, UptimeHistory uptime, UserTimeZones timeZones,
+			StatusPageProperties properties,
 			Clock clock) {
 		this.pages = pages;
 		this.monitors = monitors;
 		this.uptime = uptime;
+		this.timeZones = timeZones;
 		this.properties = properties;
 		this.clock = clock;
 	}
@@ -76,11 +82,13 @@ class PublicStatusCache {
 				.collect(Collectors.toMap(StatusPage.Entry::monitorId, StatusPage.Entry::showUrl));
 			// Scoped to the owner: a monitor that changed hands is not shown.
 			List<MonitorState> shown = monitors.findOwned(page.userId(), showUrl.keySet());
+			// The owner's days, the same for every visitor, so that the page can be cached.
+			ZoneId zone = timeZones.of(page.userId());
 			List<PublicStatus.Service> services = shown.stream()
 				.map((monitor) -> PublicStatus.Service.of(monitor, showUrl.get(monitor.id()),
-						uptime.lastDays(monitor.id(), DAYS)))
+						uptime.lastDays(monitor.id(), DAYS, zone)))
 				.toList();
-			return PublicStatus.of(page.title(), clock.instant(), DAYS, services);
+			return PublicStatus.of(page.title(), clock.instant(), zone.getId(), DAYS, services);
 		});
 	}
 

@@ -12,10 +12,11 @@ the operations still need a session.
 
 | Method and path | Action |
 |---|---|
-| `POST /api/v1/auth/register` | Create an account: `email`, `password` (10 characters to 72 bytes) |
+| `POST /api/v1/auth/register` | Create an account: `email`, `password` (10 characters to 72 bytes), optionally `timeZone` (IANA, UTC by default) |
 | `POST /api/v1/auth/login` | Sign in with form fields `email` and `password` |
 | `POST /api/v1/auth/logout` | Sign out |
-| `GET /api/v1/auth/me` | The signed-in user |
+| `GET /api/v1/auth/me` | The signed-in user and their time zone |
+| `PUT /api/v1/auth/me` | Change the account's settings: `timeZone`, such as `Europe/Berlin` |
 | `POST /api/v1/monitors` | Create; only `name` and `url` are required |
 | `GET /api/v1/monitors?page=0&size=20` | List, newest first |
 | `GET /api/v1/monitors/{id}` | Read |

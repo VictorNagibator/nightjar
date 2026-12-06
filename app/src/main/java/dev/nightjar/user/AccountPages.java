@@ -56,7 +56,7 @@ class AccountPages {
 			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
 			return form(model, response, HttpStatus.TOO_MANY_REQUESTS, Map.of(), ex.getBody().getDetail());
 		}
-		if (accounts.register(form.email(), form.password()).isEmpty()) {
+		if (accounts.register(form.email(), form.password(), form.zone()).isEmpty()) {
 			return form(model, response, HttpStatus.CONFLICT, Map.of("email", "This email is already registered"),
 					null);
 		}

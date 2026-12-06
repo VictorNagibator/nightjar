@@ -5,12 +5,14 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
+import dev.nightjar.user.UserTimeZones;
 import dev.nightjar.web.PageController;
 
 import org.springframework.ui.Model;
@@ -28,12 +30,15 @@ class StatsPages {
 
 	private final CurrentUser currentUser;
 
+	private final UserTimeZones timeZones;
+
 	private final Clock clock;
 
-	StatsPages(HourlyStats stats, Monitors monitors, CurrentUser currentUser, Clock clock) {
+	StatsPages(HourlyStats stats, Monitors monitors, CurrentUser currentUser, UserTimeZones timeZones, Clock clock) {
 		this.stats = stats;
 		this.monitors = monitors;
 		this.currentUser = currentUser;
+		this.timeZones = timeZones;
 		this.clock = clock;
 	}
 
@@ -65,22 +70,29 @@ class StatsPages {
 		model.addAttribute("tiles", List.of(Tile.of("Last 24 hours", summary.last24Hours()),
 				Tile.of("Last 7 days", summary.last7Days()), Tile.of("Last 30 days", summary.last30Days()),
 				Tile.of("Last 90 days", summary.last90Days())));
-		model.addAttribute("buckets", buckets(hours, selected, now));
+		model.addAttribute("buckets", buckets(hours, selected, now, timeZones.of(currentUser.id())));
 		return "stats/panel";
 	}
 
-	/** Every bucket of the range, including those in which the monitor was not watched. */
-	private static List<Bucket> buckets(List<HourlyStat> hours, Range range, Instant now) {
-		ChronoUnit unit = range.daily ? ChronoUnit.DAYS : ChronoUnit.HOURS;
-		Instant last = now.truncatedTo(unit);
-		Instant first = last.minus(range.buckets - 1, unit);
+	/**
+	 * Every bucket of the range, including those in which the monitor was not watched.
+	 * Days are the user's, see {@link LocalDays}.
+	 */
+	static List<Bucket> buckets(List<HourlyStat> hours, Range range, Instant now, ZoneId zone) {
+		List<Instant> bounds = new ArrayList<>(range.buckets + 1);
+		if (range.daily) {
+			bounds.addAll(LocalDays.bounds(now, zone, range.buckets));
+		}
+		else {
+			Instant first = now.truncatedTo(ChronoUnit.HOURS).minus(range.buckets - 1, ChronoUnit.HOURS);
+			for (int i = 0; i <= range.buckets; i++) {
+				bounds.add(first.plus(i, ChronoUnit.HOURS));
+			}
+		}
+		List<List<HourlyStat>> grouped = LocalDays.group(hours, bounds);
 		List<Bucket> buckets = new ArrayList<>(range.buckets);
 		for (int i = 0; i < range.buckets; i++) {
-			Instant start = first.plus(i, unit);
-			Instant end = start.plus(1, unit);
-			buckets.add(Bucket.of(start, hours.stream()
-				.filter((hour) -> !hour.hour().isBefore(start) && hour.hour().isBefore(end))
-				.toList()));
+			buckets.add(Bucket.of(bounds.get(i), grouped.get(i)));
 		}
 		return buckets;
 	}

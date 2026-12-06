@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title>Account · Nightjar</title>
+</head>
+<body>
+<main class="narrow">
+	<h1>Account</h1>
+	<form th:fragment="form" class="card form" hx-post="/account" hx-swap="outerHTML" hx-disabled-elt="find button">
+		<h2>Time zone</h2>
+		<p class="muted">Days start at midnight in this zone: in daily uptime, on your status pages and in
+			alerts. Pages show every time in it.</p>
+		<p class="notice" role="status" th:if="${saved}">Saved. Reload other pages to see their times in it.</p>
+		<p class="alert" role="alert" th:if="${error}" th:text="${error}">Choose a time zone</p>
+		<label>Time zone
+			<select name="timeZone" id="time-zone">
+				<option th:each="zone : ${zones}" th:value="${zone}" th:text="${zone}"
+					th:selected="${zone == selected}">UTC</option>
+			</select>
+		</label>
+		<p class="hint" data-browser-zone hidden>This browser is set to <strong></strong>.
+			<button type="button" class="link">Use it</button></p>
+		<div><button type="submit" class="primary">Save</button></div>
+	</form>
+</main>
+</body>
+</html>

@@ -1,5 +1,6 @@
 package dev.nightjar.user;
 
+import java.time.ZoneId;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -10,7 +11,9 @@ import org.springframework.stereotype.Service;
 
 /** Stores accounts. Emails are unique regardless of case and kept as entered. */
 @Service
-class UserAccounts implements UserDetailsService {
+class UserAccounts implements UserDetailsService, UserTimeZones {
+
+	static final ZoneId UTC = ZoneId.of("UTC");
 
 	private final JdbcClient jdbc;
 
@@ -22,14 +25,33 @@ class UserAccounts implements UserDetailsService {
 	}
 
 	/** @return the new user's id, or empty if the email is already registered */
-	Optional<Long> register(String email, String password) {
+	Optional<Long> register(String email, String password, ZoneId timeZone) {
 		// Hashed before the duplicate check, so both outcomes take the same time.
 		String hash = passwordEncoder.encode(password);
 		return jdbc.sql("""
-				INSERT INTO users (email, password_hash) VALUES (:email, :hash)
+				INSERT INTO users (email, password_hash, time_zone) VALUES (:email, :hash, :zone)
 				ON CONFLICT (lower(email)) DO NOTHING
 				RETURNING id
-				""").param("email", email).param("hash", hash).query(Long.class).optional();
+				""")
+			.param("email", email)
+			.param("hash", hash)
+			.param("zone", timeZone.getId())
+			.query(Long.class)
+			.optional();
+	}
+
+	@Override
+	public ZoneId of(long userId) {
+		return jdbc.sql("SELECT time_zone FROM users WHERE id = ?")
+			.param(userId)
+			.query(String.class)
+			.optional()
+			.map(ZoneId::of)
+			.orElse(UTC);
+	}
+
+	void changeTimeZone(long userId, ZoneId timeZone) {
+		jdbc.sql("UPDATE users SET time_zone = ? WHERE id = ?").params(timeZone.getId(), userId).update();
 	}
 
 	@Override

@@ -53,6 +53,8 @@ class PublicStatusPages {
 				CacheControl.maxAge(properties.cacheTtl().toSeconds(), TimeUnit.SECONDS).cachePublic().getHeaderValue());
 		model.addAttribute("slug", slug);
 		model.addAttribute("status", status);
+		// Every time on the page in the owner's zone, like its days.
+		model.addAttribute("timeZone", status.timeZone());
 		model.addAttribute("refreshSeconds", properties.cacheTtl().toSeconds());
 		return "statuspage/public";
 	}

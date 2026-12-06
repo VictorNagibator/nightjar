@@ -29,12 +29,18 @@
 	});
 	document.addEventListener('htmx:sendError', () => toast('The server could not be reached.'));
 
-	// Times arrive in UTC; show them in the viewer's time zone.
-	const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-	const dateTimeSeconds = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
-	const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-	const shortTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-	const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+	// Times arrive in UTC. Show them in the zone the page names: the account's, or a status
+	// page's owner's, so that days match the server's; otherwise in the browser's.
+	const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const timeZone = document.documentElement.dataset.timeZone || undefined;
+	const formatter = (options) => new Intl.DateTimeFormat(undefined, { ...options, timeZone });
+	const dateTime = formatter({ dateStyle: 'medium', timeStyle: 'short' });
+	const dateTimeSeconds = formatter({ dateStyle: 'medium', timeStyle: 'medium' });
+	const day = formatter({ dateStyle: 'medium' });
+	const shortTime = formatter({ hour: '2-digit', minute: '2-digit' });
+	const shortDay = formatter({ month: 'short', day: 'numeric' });
+	const hourOfDay = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone });
+	const hour = (date) => Number(hourOfDay.format(date));
 
 	const formatStart = (iso, daily) => (daily ? day : dateTime).format(new Date(iso));
 
@@ -115,9 +121,9 @@
 									return index % Math.ceil(rows.length / 8) === 0 ? shortDay.format(date) : null;
 								}
 								if (rows.length > 48) {
-									return date.getHours() === 0 ? shortDay.format(date) : null;
+									return hour(date) === 0 ? shortDay.format(date) : null;
 								}
-								return date.getHours() % 3 === 0 ? shortTime.format(date) : null;
+								return hour(date) % 3 === 0 ? shortTime.format(date) : null;
 							},
 						},
 					},
@@ -132,8 +138,29 @@
 		});
 	};
 
+	// The registration form sends the browser's zone; the account page offers it.
+	const offerBrowserZone = (root) => {
+		root.querySelectorAll('input[data-browser-zone-input]').forEach((input) => {
+			input.value = browserZone;
+		});
+		root.querySelectorAll('[data-browser-zone]').forEach((hint) => {
+			const select = hint.closest('form').querySelector('select[name=timeZone]');
+			const offered = [...select.options].some((option) => option.value === browserZone);
+			if (!offered || select.value === browserZone) {
+				return;
+			}
+			hint.querySelector('strong').textContent = browserZone;
+			hint.querySelector('button').addEventListener('click', () => {
+				select.value = browserZone;
+				hint.hidden = true;
+			});
+			hint.hidden = false;
+		});
+	};
+
 	const initialize = (root) => {
 		localizeTimes(root);
+		offerBrowserZone(root);
 		root.querySelectorAll('canvas[data-latency-chart]').forEach(drawLatency);
 	};
 

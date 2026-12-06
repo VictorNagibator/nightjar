@@ -11,10 +11,11 @@ import dev.nightjar.stats.UptimeHistory;
  * its address if the owner chose to show it, its state and its uptime by day. Nothing
  * else about the owner or the monitors.
  */
-record PublicStatus(String title, Instant updatedAt, String overallLevel, String overallText, int days,
-		List<Service> services) {
+record PublicStatus(String title, Instant updatedAt, String timeZone, String overallLevel, String overallText,
+		int days, List<Service> services) {
 
-	static PublicStatus of(String title, Instant updatedAt, int days, List<Service> services) {
+	/** @param timeZone the owner's, in which the days start */
+	static PublicStatus of(String title, Instant updatedAt, String timeZone, int days, List<Service> services) {
 		String level;
 		String text;
 		if (services.isEmpty()) {
@@ -29,7 +30,7 @@ record PublicStatus(String title, Instant updatedAt, String overallLevel, String
 			level = "good";
 			text = "All services are operating normally.";
 		}
-		return new PublicStatus(title, updatedAt, level, text, days, services);
+		return new PublicStatus(title, updatedAt, timeZone, level, text, days, services);
 	}
 
 	/** @param url null unless the owner chose to show it */

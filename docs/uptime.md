@@ -52,3 +52,22 @@ nothing else about the monitor or the owner is.
   answer is 429 with `Retry-After`.
 - The page reads monitors through the owner, so a monitor that changed hands drops
   off the page.
+
+## Time zones
+
+Each account has a time zone from the IANA database, such as `Europe/Berlin`: the
+browser's at registration, UTC for accounts made before, and any other on the account
+page or through the API.
+
+- Days start at midnight in it: in daily uptime, in the 90 days of the account's status
+  pages and in the time an alert names. Pages show every time in it, so that a day's
+  label matches the day it counts.
+- A status page uses its owner's zone and says which, since it is the same for every
+  visitor and may be cached.
+- Days are built from hourly statistics, each hour counted in the day in which it
+  starts. In zones whose offset is a whole number of hours this is exact. Where it is
+  not, as in India (+05:30) or Nepal (+05:45), the hour that straddles midnight counts
+  for the day before.
+- On the days when clocks change, a day has 23 or 25 hours.
+- Uptime over the last 24 hours, 7, 30 and 90 days is a rolling window, the same in
+  every zone.

@@ -1,5 +1,7 @@
 package dev.nightjar.user;
 
+import java.time.ZoneId;
+
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -36,17 +39,25 @@ class AccountController {
 	@SecurityRequirements // open to anyone
 	Account register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
 		throttle.check(httpRequest);
-		long id = accounts.register(request.email(), request.password())
+		long id = accounts.register(request.email(), request.password(), request.zone())
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This email is already registered"));
-		return new Account(id, request.email());
+		return new Account(id, request.email(), request.zone().getId());
 	}
 
 	@GetMapping("/me")
 	Account me(@AuthenticationPrincipal UserPrincipal user) {
-		return new Account(user.id(), user.getUsername());
+		return new Account(user.id(), user.getUsername(), accounts.of(user.id()).getId());
 	}
 
-	record Account(long id, String email) {
+	/** Replaces the settings of the signed-in user's account. */
+	@PutMapping("/me")
+	Account update(@AuthenticationPrincipal UserPrincipal user, @Valid @RequestBody AccountSettings settings) {
+		accounts.changeTimeZone(user.id(), ZoneId.of(settings.timeZone()));
+		return me(user);
+	}
+
+	/** @param timeZone in which days start, for daily statistics, status pages and alerts */
+	record Account(long id, String email, String timeZone) {
 	}
 
 }

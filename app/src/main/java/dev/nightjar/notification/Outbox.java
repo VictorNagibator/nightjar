@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 
 import dev.nightjar.incident.IncidentEvent;
+import dev.nightjar.user.UserTimeZones;
 
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -26,15 +27,18 @@ class Outbox {
 	/** Must exceed the time one message can take, or it would be sent twice. */
 	private static final Duration LEASE = Duration.ofMinutes(1);
 
-	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'")
-		.withZone(ZoneOffset.UTC);
+	/** In the owner's zone, named: "2026-12-06 14:03:05 (Asia/Novosibirsk)". */
+	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss '('VV')'");
 
 	private final JdbcClient jdbc;
 
+	private final UserTimeZones timeZones;
+
 	private final Clock clock;
 
-	Outbox(JdbcClient jdbc, Clock clock) {
+	Outbox(JdbcClient jdbc, UserTimeZones timeZones, Clock clock) {
 		this.jdbc = jdbc;
+		this.timeZones = timeZones;
 		this.clock = clock;
 	}
 
@@ -47,7 +51,7 @@ class Outbox {
 					%s
 					Reason: %s
 					Since: %s""".formatted(opened.monitor().name(), opened.monitor().url(), opened.cause(),
-					TIME.format(opened.startedAt())));
+					TIME.withZone(timeZones.of(opened.monitor().userId())).format(opened.startedAt())));
 			case IncidentEvent.Recovered recovered -> add(event, "RECOVERED", """
 					🟢 %s is up again
 					%s

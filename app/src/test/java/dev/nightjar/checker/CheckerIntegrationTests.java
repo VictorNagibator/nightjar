@@ -5,6 +5,8 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -129,6 +131,32 @@ class CheckerIntegrationTests {
 		assertThat(countResults(id)).isZero();
 	}
 
+	/**
+	 * Kafka may hand the same report to two consumers at once, after a rebalance. It must
+	 * count once: twice would hasten an outage and cover the same time twice.
+	 */
+	@Test
+	void storesAReportDeliveredTwiceAtOnceOnlyOnce() {
+		long id = insertMonitor("https://example.com", "now() - interval '1 second'");
+		CheckTarget target = monitors.claimDue(1).getFirst();
+		CheckResult result = CheckResult.failure(Instant.now().truncatedTo(ChronoUnit.MICROS), CheckError.TIMEOUT);
+
+		List<CompletableFuture<Void>> deliveries = new ArrayList<>();
+		transaction.executeWithoutResult(_ -> {
+			// Holds both deliveries at the monitor's lock until each is waiting there.
+			jdbc.sql("SELECT id FROM monitors WHERE id = ? FOR UPDATE").param(id).query(Long.class).single();
+			for (int i = 0; i < 2; i++) {
+				deliveries.add(CompletableFuture.runAsync(() -> history.record(target, result)));
+			}
+			await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLocks() >= 2);
+		});
+		CompletableFuture.allOf(deliveries.toArray(CompletableFuture[]::new)).orTimeout(10, TimeUnit.SECONDS).join();
+
+		assertThat(countResults(id)).isEqualTo(1);
+		assertThat(jdbc.sql("SELECT consecutive_failures FROM monitors WHERE id = ?").param(id).query(Integer.class)
+			.single()).isEqualTo(1);
+	}
+
 	@Test
 	void pagesThroughHistoryNewestFirst() throws Exception {
 		long id = insertMonitor("https://example.com", "now() - interval '1 second'");
@@ -164,6 +192,12 @@ class CheckerIntegrationTests {
 			.sql("INSERT INTO monitors (user_id, name, url, next_check_at) VALUES (?, 'Test', ?, " + nextCheckAt
 					+ ") RETURNING id")
 			.params(currentUser.id(), url)
+			.query(Long.class)
+			.single();
+	}
+
+	private long waitingForLocks() {
+		return jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
 			.query(Long.class)
 			.single();
 	}

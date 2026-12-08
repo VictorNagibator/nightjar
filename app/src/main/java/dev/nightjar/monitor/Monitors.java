@@ -67,6 +67,16 @@ public class Monitors {
 	}
 
 	/**
+	 * Locks the monitor's row until the transaction ends, so that results of one monitor
+	 * are handled one at a time.
+	 * @return false if the monitor no longer exists
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean lock(long monitorId) {
+		return repository.findForUpdate(monitorId).isPresent();
+	}
+
+	/**
 	 * Applies the result of a check to the monitor and publishes a {@link MonitorEvent} if
 	 * it went down or recovered. The row stays locked until the transaction ends.
 	 * @return when the monitor is due to be checked next, or empty if it was deleted,

@@ -45,8 +45,8 @@ class CheckHistory {
 	 */
 	@Transactional
 	public void record(CheckTarget target, CheckResult result) {
-		if (known(target.monitorId(), result.checkedAt())) {
-			// The same report, delivered again.
+		// Under the lock, so that a report delivered twice at once is seen the second time.
+		if (!monitors.lock(target.monitorId()) || known(target.monitorId(), result.checkedAt())) {
 			return;
 		}
 		Optional<Instant> nextCheckAt = monitors.recordOutcome(target,
@@ -54,7 +54,7 @@ class CheckHistory {
 		if (nextCheckAt.isEmpty()) {
 			return;
 		}
-		// The monitor's row is locked now, so results of one monitor are stored one at a time.
+		// Results of one monitor are stored one at a time, as its row is locked.
 		jdbc.sql("""
 				UPDATE check_results SET covers_until = :checkedAt
 				WHERE monitor_id = :monitor AND checked_at < :checkedAt AND covers_until > :checkedAt

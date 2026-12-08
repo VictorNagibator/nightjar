@@ -297,7 +297,7 @@
     {
       "type": "timeseries",
       "title": "Checks per minute",
-      "description": "Finished checks by result, across instances. Discarded: failed while our own network was down.",
+      "description": "Finished checks by result, across instances. Discarded: failed while our own network was down. Skipped: waited too long for our per-address connection limit.",
       "id": 7,
       "datasource": {
         "type": "prometheus",

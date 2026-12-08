@@ -62,9 +62,11 @@ A self-hosted instance may need to watch its own intranet: list the networks in
 - An instance opens at most 10 connections to one IP address at a time
   (`nightjar.checker.max-connections-per-address`), so many monitors cannot become
   a flood against one server. It counts addresses, not host names, which wildcard DNS
-  makes free to multiply. Further checks wait, and the wait counts towards their
-  timeout: a server that many monitors watch and that answers slowly may be reported
-  as timing out.
+  makes free to multiply. Further checks wait, and the wait does not count towards
+  their timeout, so that one user's slow monitors on a shared address, such as a
+  CDN's, cannot make other users' sites time out. A check that cannot get its whole
+  timeout within twice the timeout is dropped without a result: that time shows as
+  not watched rather than as an outage.
 - Logins: after 5 failures for one email, or 20 from one client address (an IPv6
   /64 counts as one), logins are refused with 429 and `Retry-After` for the rest of
   15 minutes, even with the right password (`nightjar.login.*`). The counts are kept

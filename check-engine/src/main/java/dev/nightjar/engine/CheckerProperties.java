@@ -11,7 +11,8 @@ import org.springframework.validation.annotation.Validated;
 /**
  * @param maxConcurrency how many checks this instance runs at once
  * @param maxConnectionsPerAddress how many of them may connect to one IP address at once;
- * the others wait, and the wait counts towards their timeout
+ * the others wait. The wait does not count towards their timeout, but a check that
+ * cannot get its time within twice the timeout is dropped, without a result
  * @param controlHosts host:port pairs used to tell an outage of a site from one of our own
  * network; empty to skip that test
  * @param allowedNetworks networks in CIDR notation that checks may reach although they

@@ -68,12 +68,21 @@ final class GuardedSocket extends Socket {
 				throw new IllegalStateException("Already connected");
 			}
 		}
+		ConnectionWait wait = ConnectionWait.CURRENT.isBound() ? ConnectionWait.CURRENT.get() : null;
+		if (wait != null) {
+			wait.begin();
+		}
 		try {
 			limiter.acquire(address);
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
 			throw new InterruptedIOException("Interrupted while waiting for a connection slot");
+		}
+		finally {
+			if (wait != null) {
+				wait.end();
+			}
 		}
 		synchronized (this) {
 			slot = address;

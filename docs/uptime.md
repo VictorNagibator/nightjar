@@ -9,6 +9,9 @@ page shows.
   recovers on the first success. The incident starts at the first failure.
 - If a check gets no response and the control hosts are unreachable too, the fault is
   on our side and the result is discarded (`nightjar.checker.control-hosts`).
+- Waiting for our own per-address connection limit does not count towards a check's
+  timeout. A check that waits too long is skipped without a result (see
+  [Security](security.md#limits)).
 - Pausing, resuming or retargeting a monitor cancels its open incident without an alert.
 - Alerts are written to an outbox in the transaction that changes the incident, then
   sent with retries. Delivery is at least once, and a recovery never overtakes the
@@ -21,7 +24,7 @@ page shows.
   check result covers the time until the next check, or until that one is a minute
   overdue. Time that no result covers was not watched and counts neither way: pauses,
   and the checker's own downtime, including checks discarded because our network was
-  down.
+  down or skipped because of our connection limit.
 - Downtime comes from incidents, not from single failed checks: a failure that is not
   confirmed does not count. An incident starts at its first failure, so the time until
   it is confirmed does.

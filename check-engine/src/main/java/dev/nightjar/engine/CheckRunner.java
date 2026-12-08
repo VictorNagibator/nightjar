@@ -2,6 +2,7 @@ package dev.nightjar.engine;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -56,7 +57,8 @@ public final class CheckRunner implements AutoCloseable {
 	/**
 	 * Starts a check in a reserved slot, which is freed when the check ends. Hands the
 	 * result to {@code reports} unless it means nothing: when the request expired before
-	 * it could start, or when the check failed because our own network is down.
+	 * it could start, when the check failed because our own network is down, or when
+	 * connections to the site's address were all taken for too long.
 	 */
 	public void start(CheckRequest request, Consumer<CheckReport> reports) {
 		try {
@@ -78,8 +80,14 @@ public final class CheckRunner implements AutoCloseable {
 			}
 			long start = System.nanoTime();
 			// No transaction or other resource is held during the request: sites may be slow.
-			CheckResult result = checker.check(request);
+			Optional<CheckResult> checked = checker.check(request);
 			Duration duration = Duration.ofNanos(System.nanoTime() - start);
+			if (checked.isEmpty()) {
+				// Says nothing about the site: no result, as if the check had not been due.
+				metrics.record("skipped", null, duration);
+				return;
+			}
+			CheckResult result = checked.get();
 			// Any response proves that our network works.
 			if (!result.success() && result.httpStatus() == null && !connectivity.isOnline()) {
 				log.warn("Discarding failed check of monitor {}: control hosts are unreachable too",
@@ -109,7 +117,8 @@ public final class CheckRunner implements AutoCloseable {
 	@Override
 	public void close() throws InterruptedException {
 		executor.shutdown();
-		if (!executor.awaitTermination(35, TimeUnit.SECONDS)) {
+		// The longest check takes twice the longest timeout.
+		if (!executor.awaitTermination(65, TimeUnit.SECONDS)) {
 			executor.shutdownNow();
 		}
 	}

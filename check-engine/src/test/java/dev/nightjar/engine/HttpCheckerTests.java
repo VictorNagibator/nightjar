@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -76,6 +77,11 @@ class HttpCheckerTests {
 		respond("/moved", 302, "/ok");
 		respond("/loop", 302, "/loop");
 		respond("/to-metadata", 302, "http://169.254.169.254/latest/meta-data/");
+		server.createContext("/hold", exchange -> {
+			sleep(900);
+			exchange.sendResponseHeaders(200, -1);
+			exchange.close();
+		});
 		server.createContext("/slow", exchange -> {
 			int inside = concurrent.incrementAndGet();
 			maxConcurrent.accumulateAndGet(inside, Math::max);
@@ -132,7 +138,7 @@ class HttpCheckerTests {
 		try (HttpChecker strict = new HttpChecker(resolver, new AddressPolicy(List.of()), 4, 1, Clock.systemUTC())) {
 			String url = "http://site.test:" + server.getAddress().getPort() + "/ok";
 
-			CheckResult result = strict.check(new CheckRequest(1, url, "GET", 5_000, 200));
+			CheckResult result = strict.check(new CheckRequest(1, url, "GET", 5_000, 200)).orElseThrow();
 
 			assertThat(result.errorType()).isEqualTo(CheckError.FORBIDDEN_ADDRESS);
 			assertThat(requests).hasValue(0);
@@ -159,6 +165,39 @@ class HttpCheckerTests {
 		assertThat(first.get().success()).isTrue();
 		assertThat(second.success()).isTrue();
 		assertThat(maxConcurrent).hasValue(1);
+	}
+
+	/** Our own limit is not the site's fault: another check holding the slot costs nothing. */
+	@Test
+	void doesNotCountTheWaitForAConnectionSlot() throws Exception {
+		Future<CheckResult> holder = Executors.newVirtualThreadPerTaskExecutor()
+			.submit(() -> checkUrl("http://site.test:" + server.getAddress().getPort() + "/hold", 5_000));
+		await().atMost(Duration.ofSeconds(5)).until(() -> checker.openConnections() == 1);
+
+		// Waits about 900 ms for the slot, then gets the whole second for the site's 300.
+		CheckResult result = checkUrl("http://site.test:" + server.getAddress().getPort() + "/slow", 1_000);
+
+		assertThat(result.success()).isTrue();
+		assertThat(result.latencyMs()).isLessThan(800);
+		assertThat(holder.get().success()).isTrue();
+	}
+
+	/** A site whose address others keep busy is not reported as down: it was not checked. */
+	@Test
+	void skipsACheckThatCannotGetAConnectionSlotInTime() throws Exception {
+		try (ServerSocket trickling = serve("HTTP/1.1 200 OK\r\nX-Slow: ", "a")) {
+			Executors.newVirtualThreadPerTaskExecutor()
+				.submit(() -> checkUrl("http://site.test:" + trickling.getLocalPort(), 3_000));
+			await().atMost(Duration.ofSeconds(5)).until(() -> checker.openConnections() == 1);
+			long start = System.nanoTime();
+
+			Optional<CheckResult> result = checker
+				.check(new CheckRequest(1, "http://site.test:" + server.getAddress().getPort() + "/ok", "GET", 500, 200));
+
+			assertThat(result).isEmpty();
+			assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofMillis(450),
+					Duration.ofSeconds(2));
+		}
 	}
 
 	@Test
@@ -216,11 +255,11 @@ class HttpCheckerTests {
 
 	private CheckResult check(String path, int expectedStatus) throws InterruptedException {
 		String url = "http://site.test:" + server.getAddress().getPort() + path;
-		return checker.check(new CheckRequest(1, url, "GET", 5_000, expectedStatus));
+		return checker.check(new CheckRequest(1, url, "GET", 5_000, expectedStatus)).orElseThrow();
 	}
 
 	private CheckResult checkUrl(String url, int timeoutMs) throws InterruptedException {
-		return checker.check(new CheckRequest(1, url, "GET", timeoutMs, 200));
+		return checker.check(new CheckRequest(1, url, "GET", timeoutMs, 200)).orElseThrow();
 	}
 
 	private void respond(String path, int status, String location) {

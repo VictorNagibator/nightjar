@@ -48,7 +48,7 @@ the application reports its own:
 
 | Metric | What it shows |
 | --- | --- |
-| `nightjar_checks_seconds` | Duration of checks, a histogram by `result` (success, failure, discarded) and `error` (TIMEOUT, DNS, …) |
+| `nightjar_checks_seconds` | Duration of checks, a histogram by `result` (success, failure, discarded, skipped) and `error` (TIMEOUT, DNS, …) |
 | `nightjar_checks_active`, `_capacity` | Checks running at once, and how many an instance allows |
 | `nightjar_checks_requests_total`, `nightjar_checks_expired_total` | With Kafka: requests sent by `result` (sent, failed); requests skipped past their deadline |
 | `kafka_consumer_fetch_manager_records_lag_max` | With Kafka: messages waiting for the checkers (`job="nightjar-checker"`) and for the application |

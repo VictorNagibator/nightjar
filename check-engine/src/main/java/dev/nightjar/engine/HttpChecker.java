@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,7 +37,10 @@ import org.apache.hc.core5.util.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Performs a single HTTP check and never takes noticeably longer than its timeout. */
+/**
+ * Performs a single HTTP check, which never takes noticeably longer than twice its
+ * timeout: once for the site, once at most for waiting on our own connection limit.
+ */
 class HttpChecker implements AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(HttpChecker.class);
@@ -109,7 +113,13 @@ class HttpChecker implements AutoCloseable {
 		return connectionLimiter.openConnections();
 	}
 
-	CheckResult check(CheckRequest target) throws InterruptedException {
+	/**
+	 * Gives the site its whole timeout, not counting the time spent waiting for a
+	 * connection slot, but takes no longer than twice the timeout in all.
+	 * @return empty if the check could not be made: the site did not get its time
+	 * because connections to its address were all taken
+	 */
+	Optional<CheckResult> check(CheckRequest target) throws InterruptedException {
 		Instant checkedAt = clock.instant();
 		HttpUriRequestBase request = new HttpUriRequestBase(target.method(), URI.create(target.url()));
 		request.setConfig(RequestConfig.custom()
@@ -120,18 +130,37 @@ class HttpChecker implements AutoCloseable {
 			.setResponseTimeout(SOCKET_TIMEOUT)
 			.build());
 
+		long start = System.nanoTime();
+		long timeout = TimeUnit.MILLISECONDS.toNanos(target.timeoutMs());
+		ConnectionWait wait = new ConnectionWait();
 		// Socket timeouts restart with every byte, so the whole exchange gets a deadline.
-		Future<CheckResult> exchange = exchanges.submit(() -> exchange(request, target, checkedAt));
+		Future<CheckResult> exchange = exchanges
+			.submit(() -> ScopedValue.where(ConnectionWait.CURRENT, wait)
+				.call(() -> exchange(request, target, checkedAt, wait)));
 		try {
-			return exchange.get(target.timeoutMs(), TimeUnit.MILLISECONDS);
-		}
-		catch (TimeoutException ex) {
-			return CheckResult.failure(checkedAt, CheckError.TIMEOUT);
+			long deadline = start + timeout;
+			while (true) {
+				try {
+					return Optional.of(exchange.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
+				}
+				catch (TimeoutException ex) {
+					long waited = wait.waitedNanos();
+					if (waited > timeout) {
+						log.debug("Could not check monitor {}: connections to its address were taken",
+								target.monitorId());
+						return Optional.empty();
+					}
+					deadline = start + timeout + waited;
+					if (deadline - System.nanoTime() <= 0) {
+						return Optional.of(CheckResult.failure(checkedAt, CheckError.TIMEOUT));
+					}
+				}
+			}
 		}
 		catch (ExecutionException ex) {
 			CheckError error = classify(ex.getCause());
 			log.debug("Check of monitor {} failed: {}", target.monitorId(), error, ex.getCause());
-			return CheckResult.failure(checkedAt, error);
+			return Optional.of(CheckResult.failure(checkedAt, error));
 		}
 		finally {
 			request.cancel();
@@ -139,12 +168,13 @@ class HttpChecker implements AutoCloseable {
 		}
 	}
 
-	private CheckResult exchange(HttpUriRequestBase request, CheckRequest target, Instant checkedAt)
-			throws IOException {
+	private CheckResult exchange(HttpUriRequestBase request, CheckRequest target, Instant checkedAt,
+			ConnectionWait wait) throws IOException {
 		long start = System.nanoTime();
 		ClassicHttpResponse response = client.executeOpen(null, request, null);
 		try {
-			int latencyMs = (int) TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+			long elapsed = System.nanoTime() - start - wait.waitedNanos();
+			int latencyMs = (int) TimeUnit.NANOSECONDS.toMillis(Math.max(0, elapsed));
 			int status = response.getCode();
 			return CheckResult.response(checkedAt, status, latencyMs, status == target.expectedStatus());
 		}

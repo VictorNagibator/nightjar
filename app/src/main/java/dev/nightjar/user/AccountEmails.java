@@ -21,11 +21,15 @@ class AccountEmails {
 
 	private final MailProperties properties;
 
-	AccountEmails(UserAccounts accounts, EmailTokens tokens, AccountMail mail, MailProperties properties) {
+	private final LoginThrottle throttle;
+
+	AccountEmails(UserAccounts accounts, EmailTokens tokens, AccountMail mail, MailProperties properties,
+			LoginThrottle throttle) {
 		this.accounts = accounts;
 		this.tokens = tokens;
 		this.mail = mail;
 		this.properties = properties;
+		this.throttle = throttle;
 	}
 
 	boolean enabled() {
@@ -74,13 +78,14 @@ class AccountEmails {
 	}
 
 	/**
-	 * Sets the new password. The link arrived at the address, which confirms it too.
+	 * Sets the new password. The link arrived at the address, which confirms it too, and
+	 * lifts the lockout that someone else's guesses may have caused.
 	 * @return false if the link is unknown, used or expired
 	 */
 	@Transactional
 	boolean resetPassword(String token, String password) {
 		return tokens.consume(token, Purpose.RESET).map((userId) -> {
-			accounts.changePassword(userId, password);
+			throttle.forgetEmail(accounts.changePassword(userId, password));
 			accounts.markVerified(userId);
 			return true;
 		}).orElse(false);

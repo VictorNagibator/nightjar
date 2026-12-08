@@ -61,6 +61,7 @@ class EmailFlowTests {
 	void cleanUp() {
 		jdbc.sql("DELETE FROM users WHERE email LIKE '%@mail.example.com'").update();
 		jdbc.sql("DELETE FROM registration_attempts").update();
+		jdbc.sql("DELETE FROM login_failures").update();
 		mail.sent.clear();
 	}
 
@@ -137,6 +138,25 @@ class EmailFlowTests {
 		mvc.perform(htmx(post("/password-reset")).with(xsrf()).param("email", EMAIL));
 		Link link = onlyLink(EMAIL);
 
+		mvc.perform(htmx(post(link.path())).with(xsrf()).param("token", link.token())
+			.param("password", "another long passphrase"));
+
+		login("another long passphrase").andExpect(status().isNoContent());
+	}
+
+	/** Whoever locked the account out by guessing does not keep its owner out after a reset. */
+	@Test
+	void aPasswordResetLiftsTheLockout() throws Exception {
+		register();
+		mvc.perform(htmx(post("/verify-email")).with(xsrf()).param("token", onlyLink(EMAIL).token()));
+		mail.sent.clear();
+		for (int i = 0; i < 5; i++) {
+			login("a wrong guess").andExpect(status().isUnauthorized());
+		}
+		login(PASSWORD).andExpect(status().isTooManyRequests());
+
+		mvc.perform(htmx(post("/password-reset")).with(xsrf()).param("email", EMAIL));
+		Link link = onlyLink(EMAIL);
 		mvc.perform(htmx(post(link.path())).with(xsrf()).param("token", link.token())
 			.param("password", "another long passphrase"));
 

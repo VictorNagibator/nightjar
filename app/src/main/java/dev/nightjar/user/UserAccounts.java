@@ -75,14 +75,16 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 	/**
 	 * Sets a new password and signs the user out everywhere: whoever knew the old one
 	 * may be signed in.
+	 * @return the account's email address
 	 */
-	void changePassword(long userId, String password) {
+	String changePassword(long userId, String password) {
 		String email = jdbc.sql("UPDATE users SET password_hash = ? WHERE id = ? RETURNING email")
 			.params(passwordEncoder.encode(password), userId)
 			.query(String.class)
 			.single();
 		// Sessions name their user by the email as stored.
 		jdbc.sql("DELETE FROM spring_session WHERE principal_name = ?").param(email).update();
+		return email;
 	}
 
 	record Account(long id, String email, boolean verified) {

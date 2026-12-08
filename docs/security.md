@@ -70,7 +70,11 @@ A self-hosted instance may need to watch its own intranet: list the networks in
 - Logins: after 5 failures for one email, or 20 from one client address (an IPv6
   /64 counts as one), logins are refused with 429 and `Retry-After` for the rest of
   15 minutes, even with the right password (`nightjar.login.*`). The counts are kept
-  in PostgreSQL, shared by every instance, and only as hashes. Behind a reverse proxy,
+  in PostgreSQL, shared by every instance, and only as hashes. Each attempt is counted
+  before its password is checked, so concurrent attempts cannot slip past the limit.
+  The price of the per-email limit is that anyone can keep an account locked out by
+  guessing at its email; its owner can still get in by resetting the password, which
+  lifts the lockout. Behind a reverse proxy,
   set `server.forward-headers-strategy` so that the client's address is seen rather
   than the proxy's.
 - Registrations: 5 attempts per client address an hour (`nightjar.registration.*`),

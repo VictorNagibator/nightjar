@@ -67,6 +67,11 @@ class LoginThrottle {
 		uncount(addressKey(request));
 	}
 
+	/** The owner proved it holds the address: forgets the failures of the email. */
+	void forgetEmail(String email) {
+		jdbc.sql("DELETE FROM login_failures WHERE key_hash = :key").param("key", emailKey(email).hash()).update();
+	}
+
 	/** Takes back an attempt that must not count as a failure. */
 	void release(HttpServletRequest request) {
 		keys(request).forEach(this::uncount);
@@ -115,7 +120,10 @@ class LoginThrottle {
 	}
 
 	private Key emailKey(HttpServletRequest request) {
-		String email = request.getParameter(EMAIL_PARAMETER);
+		return emailKey(request.getParameter(EMAIL_PARAMETER));
+	}
+
+	private Key emailKey(String email) {
 		String normalized = (email != null) ? email.strip().toLowerCase(Locale.ROOT) : "";
 		return new Key(hash("email:" + normalized), properties.maxFailuresPerEmail());
 	}

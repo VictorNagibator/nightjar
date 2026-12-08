@@ -45,8 +45,9 @@ class CheckScheduler {
 		try {
 			if (free > 0) {
 				for (CheckTarget target : monitors.claimDue(free)) {
-					runner.start(Checks.request(target, null), (report) -> history.record(target, report.result()));
+					// Handed over even if starting fails: the runner then frees the slot itself.
 					started++;
+					runner.start(Checks.request(target, null), (report) -> history.record(target, report.result()));
 				}
 			}
 		}

@@ -21,9 +21,9 @@ import org.springframework.web.ErrorResponseException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Refuses login attempts while the email or the client address has too many recent
- * failures, before the password is even looked at: a correct password must not get a
- * different answer, or the limit would not stop guessing.
+ * Counts each login attempt and refuses it while the email or the client address has
+ * too many recent failures, before the password is even looked at: a correct password
+ * must not get a different answer, or the limit would not stop guessing.
  */
 final class LoginThrottleFilter extends OncePerRequestFilter {
 
@@ -50,7 +50,7 @@ final class LoginThrottleFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		Optional<Instant> blockedUntil = throttle.blockedUntil(request);
+		Optional<Instant> blockedUntil = throttle.acquire(request);
 		if (blockedUntil.isEmpty()) {
 			chain.doFilter(request, response);
 			return;

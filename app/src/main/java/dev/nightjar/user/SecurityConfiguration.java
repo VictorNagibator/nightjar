@@ -107,11 +107,12 @@ class SecurityConfiguration {
 			.failureHandler((request, response, ex) -> {
 				if (ex instanceof DisabledException) {
 					// The password was right: nothing to guess here.
+					throttle.release(request);
 					problems.send(request, response, HttpStatus.FORBIDDEN,
 							"Confirm your email address first: follow the link we sent you");
 					return;
 				}
-				throttle.recordFailure(request);
+				// Already counted as a failure before the password was checked.
 				problems.send(request, response, HttpStatus.UNAUTHORIZED, "Invalid email or password");
 			}));
 		http.addFilterBefore(new LoginThrottleFilter(LOGIN_URL, throttle, problems, clock),
@@ -154,10 +155,6 @@ class SecurityConfiguration {
 	}
 
 	/**
-	 * BCrypt for new hashes. A stored value without a recognised prefix, such as
-	 * {@code !}, never matches any password.
-	 */
-	/**
 	 * Tells an unconfirmed account apart only after its password matched, so that the
 	 * answer reveals nothing to someone who does not know the password.
 	 */
@@ -175,6 +172,10 @@ class SecurityConfiguration {
 		return provider;
 	}
 
+	/**
+	 * BCrypt for new hashes. A stored value without a recognised prefix, such as
+	 * {@code !}, never matches any password.
+	 */
 	@Bean
 	PasswordEncoder passwordEncoder() {
 		var encoder = (DelegatingPasswordEncoder) PasswordEncoderFactories.createDelegatingPasswordEncoder();

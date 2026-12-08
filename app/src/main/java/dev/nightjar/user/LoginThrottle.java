@@ -22,8 +22,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Counts failed logins per email and per client address in PostgreSQL, so that every
- * instance enforces the same limits. Concurrent attempts may overshoot a limit slightly,
- * by at most as many as run at once.
+ * instance enforces the same limits. Each attempt is counted before its password is
+ * checked, and the count it gets back is its own, so that concurrent attempts cannot
+ * slip past the limit together; an attempt with the right password is taken back.
  */
 @Component
 class LoginThrottle {
@@ -42,37 +43,59 @@ class LoginThrottle {
 		this.properties = properties;
 	}
 
-	/** @return when logins become possible again, or empty if they are possible now */
-	Optional<Instant> blockedUntil(HttpServletRequest request) {
+	/**
+	 * Counts an attempt as failed until {@link #recordSuccess} or {@link #release} says
+	 * otherwise.
+	 * @return when logins become possible again, or empty if this one may proceed
+	 */
+	Optional<Instant> acquire(HttpServletRequest request) {
 		Instant now = clock.instant();
+		Duration window = properties.failureWindow();
 		return keys(request).stream()
-			.map((key) -> blockedUntil(key.hash(), key.limit(), now))
+			.map((key) -> count(key, now)
+				.filter((count) -> count.failures() > key.limit())
+				.map((count) -> count.windowStart().plus(window)))
 			.flatMap(Optional::stream)
 			.max(Instant::compareTo);
 	}
 
-	void recordFailure(HttpServletRequest request) {
-		Instant now = clock.instant();
-		for (Key key : keys(request)) {
-			jdbc.sql("""
-					INSERT INTO login_failures (key_hash, failures, window_start) VALUES (:key, 1, :now)
-					ON CONFLICT (key_hash) DO UPDATE SET
-					    failures = CASE WHEN login_failures.window_start > :expired
-					                    THEN login_failures.failures + 1 ELSE 1 END,
-					    window_start = CASE WHEN login_failures.window_start > :expired
-					                        THEN login_failures.window_start ELSE :now END
-					""")
-				.param("key", key.hash())
-				.param("now", utc(now))
-				.param("expired", utc(now.minus(properties.failureWindow())))
-				.update();
-		}
-	}
-
-	/** Forgets the email's failures; the address keeps its count. */
+	/** The password was right: forgets the email's failures and takes back the attempt. */
 	void recordSuccess(HttpServletRequest request) {
 		jdbc.sql("DELETE FROM login_failures WHERE key_hash = :key")
 			.param("key", emailKey(request).hash())
+			.update();
+		uncount(addressKey(request));
+	}
+
+	/** Takes back an attempt that must not count as a failure. */
+	void release(HttpServletRequest request) {
+		keys(request).forEach(this::uncount);
+	}
+
+	private Optional<Count> count(Key key, Instant now) {
+		return jdbc.sql("""
+				INSERT INTO login_failures (key_hash, failures, window_start) VALUES (:key, 1, :now)
+				ON CONFLICT (key_hash) DO UPDATE SET
+				    failures = CASE WHEN login_failures.window_start > :expired
+				                    THEN login_failures.failures + 1 ELSE 1 END,
+				    window_start = CASE WHEN login_failures.window_start > :expired
+				                        THEN login_failures.window_start ELSE :now END
+				RETURNING failures, window_start
+				""")
+			.param("key", key.hash())
+			.param("now", utc(now))
+			.param("expired", utc(now.minus(properties.failureWindow())))
+			.query((rs, row) -> new Count(rs.getInt("failures"),
+					rs.getObject("window_start", OffsetDateTime.class).toInstant()))
+			.optional();
+	}
+
+	private void uncount(Key key) {
+		jdbc.sql("DELETE FROM login_failures WHERE key_hash = :key AND failures <= 1")
+			.param("key", key.hash())
+			.update();
+		jdbc.sql("UPDATE login_failures SET failures = failures - 1 WHERE key_hash = :key")
+			.param("key", key.hash())
 			.update();
 	}
 
@@ -83,23 +106,12 @@ class LoginThrottle {
 			.update();
 	}
 
-	private Optional<Instant> blockedUntil(byte[] keyHash, int limit, Instant now) {
-		Duration window = properties.failureWindow();
-		return jdbc.sql("""
-				SELECT window_start FROM login_failures
-				WHERE key_hash = :key AND failures >= :limit AND window_start > :expired
-				""")
-			.param("key", keyHash)
-			.param("limit", limit)
-			.param("expired", utc(now.minus(window)))
-			.query((rs, row) -> rs.getObject("window_start", OffsetDateTime.class).toInstant())
-			.optional()
-			.map((windowStart) -> windowStart.plus(window));
+	private List<Key> keys(HttpServletRequest request) {
+		return List.of(emailKey(request), addressKey(request));
 	}
 
-	private List<Key> keys(HttpServletRequest request) {
-		return List.of(emailKey(request),
-				new Key(hash("address:" + ClientNetwork.of(request)), properties.maxFailuresPerAddress()));
+	private Key addressKey(HttpServletRequest request) {
+		return new Key(hash("address:" + ClientNetwork.of(request)), properties.maxFailuresPerAddress());
 	}
 
 	private Key emailKey(HttpServletRequest request) {
@@ -122,6 +134,9 @@ class LoginThrottle {
 	}
 
 	private record Key(byte[] hash, int limit) {
+	}
+
+	private record Count(int failures, Instant windowStart) {
 	}
 
 }

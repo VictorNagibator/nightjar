@@ -1,6 +1,11 @@
 package dev.nightjar.user;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import dev.nightjar.TestcontainersConfiguration;
 import jakarta.servlet.http.Cookie;
@@ -18,6 +23,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -153,6 +159,33 @@ class AccountApiTests {
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 		// Other accounts are unaffected.
 		login("bob@example.com", PASSWORD).andExpect(status().isUnauthorized());
+	}
+
+	/** Committed for real: each attempt must see the others' counts. */
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void concurrentAttemptsCannotOvershootTheLimit() throws Exception {
+		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<Integer>> attempts = new ArrayList<>();
+			for (int i = 0; i < 30; i++) {
+				// From different addresses, so that only the email's limit applies.
+				String address = "198.51.100." + i;
+				Callable<Integer> attempt = () -> login("racer@example.com", "wrong password", address)
+					.andReturn()
+					.getResponse()
+					.getStatus();
+				attempts.add(executor.submit(attempt));
+			}
+			List<Integer> statuses = new ArrayList<>();
+			for (Future<Integer> attempt : attempts) {
+				statuses.add(attempt.get());
+			}
+			assertThat(statuses).filteredOn((status) -> status == 401).hasSize(5);
+			assertThat(statuses).filteredOn((status) -> status == 429).hasSize(25);
+		}
+		finally {
+			jdbc.sql("DELETE FROM login_failures").update();
+		}
 	}
 
 	@Test

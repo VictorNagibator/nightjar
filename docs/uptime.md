@@ -47,8 +47,9 @@ nothing else about the monitor or the owner is.
   session and sets no cookie, so they carry `Cache-Control: public` and a proxy or CDN
   may keep them.
 - Each instance keeps a computed page in memory for a minute
-  (`nightjar.status-pages.cache-ttl`), unknown addresses included, so visitors cost
-  no database queries in between. An owner's changes show at once on the instance
+  (`nightjar.status-pages.cache-ttl`) and computes it once however many visitors ask
+  at once, so visitors cost no database queries in between. Unknown addresses are
+  remembered apart, so that probing them cannot push pages out. An owner's changes show at once on the instance
   that saved them, and within the minute on the others.
 - A client network may request 120 public pages a minute per instance
   (`nightjar.status-pages.requests-per-minute`), counted in memory; beyond that the

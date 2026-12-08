@@ -3,9 +3,13 @@ package dev.nightjar.statuspage;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -20,8 +24,9 @@ import org.springframework.stereotype.Component;
 /**
  * Public pages as recently computed, by address. A page costs a statistics query per
  * monitor, and anyone may ask for it, so each instance computes it at most once per
- * cache period. Unknown addresses are remembered too. Changes by the owner show at once
- * on the instance that made them and within the period elsewhere.
+ * cache period, however many ask at once. Unknown addresses are remembered too, apart
+ * from pages, so that probing them cannot push pages out. Changes by the owner show at
+ * once on the instance that made them and within the period elsewhere.
  */
 @Component
 class PublicStatusCache {
@@ -29,12 +34,20 @@ class PublicStatusCache {
 	/** Days of the uptime strip. */
 	static final int DAYS = 90;
 
-	/** Beyond this many addresses the cache starts over, so that probing cannot fill memory. */
-	private static final int MAX_ENTRIES = 1000;
+	/** Pages kept, the least recently used dropped first. */
+	static final int MAX_PAGES = 10_000;
 
-	private final Map<String, Entry> entries = new ConcurrentHashMap<>();
+	/** Unknown addresses kept, so that probing cannot fill memory. */
+	static final int MAX_UNKNOWN = 1_000;
 
-	private final StatusPages pages;
+	private final Map<String, Cached> pages = lru(MAX_PAGES);
+
+	private final Map<String, Cached> unknown = lru(MAX_UNKNOWN);
+
+	/** Loads under way, which later requests for the same address wait for. */
+	private final Map<String, CompletableFuture<Cached>> loading = new ConcurrentHashMap<>();
+
+	private final StatusPages statusPages;
 
 	private final Monitors monitors;
 
@@ -46,10 +59,9 @@ class PublicStatusCache {
 
 	private final Clock clock;
 
-	PublicStatusCache(StatusPages pages, Monitors monitors, UptimeHistory uptime, UserTimeZones timeZones,
-			StatusPageProperties properties,
-			Clock clock) {
-		this.pages = pages;
+	PublicStatusCache(StatusPages statusPages, Monitors monitors, UptimeHistory uptime, UserTimeZones timeZones,
+			StatusPageProperties properties, Clock clock) {
+		this.statusPages = statusPages;
 		this.monitors = monitors;
 		this.uptime = uptime;
 		this.timeZones = timeZones;
@@ -59,25 +71,71 @@ class PublicStatusCache {
 
 	/** The page at this address, or empty if there is none. */
 	Optional<PublicStatus> get(String slug) {
-		Instant now = clock.instant();
-		Entry entry = entries.get(slug);
-		if (entry == null || !now.isBefore(entry.expiresAt())) {
-			if (entries.size() >= MAX_ENTRIES) {
-				entries.clear();
-			}
-			entry = new Entry(load(slug), now.plus(properties.cacheTtl()));
-			entries.put(slug, entry);
+		Cached entry = cached(slug);
+		if (entry != null) {
+			return entry.status();
 		}
-		return entry.status();
+		CompletableFuture<Cached> load = new CompletableFuture<>();
+		CompletableFuture<Cached> running = loading.putIfAbsent(slug, load);
+		if (running != null) {
+			return join(running).status();
+		}
+		try {
+			entry = new Cached(load(slug), clock.instant().plus(properties.cacheTtl()));
+			evict(slug);
+			(entry.status().isPresent() ? pages : unknown).put(slug, entry);
+			load.complete(entry);
+			return entry.status();
+		}
+		catch (RuntimeException ex) {
+			load.completeExceptionally(ex);
+			throw ex;
+		}
+		finally {
+			loading.remove(slug, load);
+		}
+	}
+
+	private Cached cached(String slug) {
+		Instant now = clock.instant();
+		Cached entry = pages.get(slug);
+		if (entry == null) {
+			entry = unknown.get(slug);
+		}
+		return (entry != null && now.isBefore(entry.expiresAt())) ? entry : null;
+	}
+
+	private static Cached join(CompletableFuture<Cached> load) {
+		try {
+			return load.join();
+		}
+		catch (CompletionException ex) {
+			if (ex.getCause() instanceof RuntimeException cause) {
+				throw cause;
+			}
+			throw ex;
+		}
+	}
+
+	private static Map<String, Cached> lru(int capacity) {
+		return Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+
+			@Override
+			protected boolean removeEldestEntry(Map.Entry<String, Cached> eldest) {
+				return size() > capacity;
+			}
+
+		});
 	}
 
 	void evict(String slug) {
-		entries.remove(slug);
+		pages.remove(slug);
+		unknown.remove(slug);
 	}
 
 	private Optional<PublicStatus> load(String slug) {
-		return pages.findBySlug(slug).map((page) -> {
-			Map<Long, Boolean> showUrl = pages.entries(page.id())
+		return statusPages.findBySlug(slug).map((page) -> {
+			Map<Long, Boolean> showUrl = statusPages.entries(page.id())
 				.stream()
 				.collect(Collectors.toMap(StatusPage.Entry::monitorId, StatusPage.Entry::showUrl));
 			// Scoped to the owner: a monitor that changed hands is not shown.
@@ -92,7 +150,7 @@ class PublicStatusCache {
 		});
 	}
 
-	private record Entry(Optional<PublicStatus> status, Instant expiresAt) {
+	private record Cached(Optional<PublicStatus> status, Instant expiresAt) {
 	}
 
 }

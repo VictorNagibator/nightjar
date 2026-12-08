@@ -1,13 +1,13 @@
 # Plain HTTP on localhost: a secure cookie would not be sent back.
 server:
   address: 127.0.0.1
-management:
-  server:
-    address: 127.0.0.1
   servlet:
     session:
       cookie:
         secure: false
+management:
+  server:
+    address: 127.0.0.1
 
 # Optional local secrets kept outside the repository, such as NIGHTJAR_TELEGRAM_TOKEN.
 spring:

@@ -12,10 +12,13 @@ import dev.nightjar.engine.CheckError;
 import dev.nightjar.engine.CheckResult;
 import dev.nightjar.monitor.CheckOutcome;
 import dev.nightjar.monitor.CheckTarget;
+import dev.nightjar.monitor.MonitorEvent;
 import dev.nightjar.monitor.Monitors;
 
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
@@ -74,6 +77,19 @@ class CheckHistory {
 			.param("latency", result.latencyMs(), Types.INTEGER)
 			.param("error", result.errorType() != null ? result.errorType().name() : null, Types.VARCHAR)
 			.update();
+	}
+
+	/**
+	 * Ends the coverage of earlier results when the monitor is paused or pointed
+	 * elsewhere: from then on they say nothing, and a pause counts as unwatched time.
+	 */
+	@EventListener
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void on(MonitorEvent.Restarted restarted) {
+		jdbc.sql("""
+				UPDATE check_results SET covers_until = GREATEST(checked_at, :at)
+				WHERE monitor_id = :monitor AND covers_until > :at
+				""").param("monitor", restarted.monitor().id()).param("at", utc(restarted.at())).update();
 	}
 
 	private boolean known(long monitorId, Instant checkedAt) {

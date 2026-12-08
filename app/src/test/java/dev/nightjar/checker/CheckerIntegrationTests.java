@@ -5,6 +5,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,8 +32,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static dev.nightjar.Xsrf.xsrf;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -155,6 +158,23 @@ class CheckerIntegrationTests {
 		assertThat(countResults(id)).isEqualTo(1);
 		assertThat(jdbc.sql("SELECT consecutive_failures FROM monitors WHERE id = ?").param(id).query(Integer.class)
 			.single()).isEqualTo(1);
+	}
+
+	/** Time while the monitor is paused is not watched, even if the last check said so. */
+	@Test
+	void pausingEndsTheCoverageOfTheLastResult() throws Exception {
+		long id = insertMonitor("https://example.com", "now() - interval '1 second'");
+		jdbc.sql("UPDATE monitors SET interval_sec = 3600 WHERE id = ?").param(id).update();
+		CheckTarget target = monitors.claimDue(1).getFirst();
+		history.record(target, new CheckResult(Instant.now().minusSeconds(60), true, 200, 50, null));
+
+		mvc.perform(post("/monitors/{id}/pause", id).with(xsrf())).andExpect(status().isNoContent());
+
+		Instant coversUntil = jdbc.sql("SELECT covers_until FROM check_results WHERE monitor_id = ?")
+			.param(id)
+			.query((rs, _) -> rs.getObject(1, OffsetDateTime.class).toInstant())
+			.single();
+		assertThat(coversUntil).isBetween(Instant.now().minusSeconds(10), Instant.now());
 	}
 
 	@Test

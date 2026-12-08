@@ -30,6 +30,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -130,6 +131,18 @@ class StatusPageTests {
 					containsString("https://blog.example.com/"), containsString("All services are operating normally"))))
 			.andExpect(content().string(allOf(not(containsString("shop.example.com")), not(containsString("Secret")),
 					not(containsString("user@example.com")), not(containsString("Sign out")))));
+	}
+
+	/** Uptime checkers and proxies ask with HEAD whether a page is there. */
+	@Test
+	void answersHeadRequests() throws Exception {
+		insertPage(currentUser.id(), slug);
+
+		mvc.perform(head("/status/{slug}", slug).with(anonymous()))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", containsString("public")))
+			.andExpect(header().doesNotExist("Set-Cookie"));
+		mvc.perform(head("/status/{slug}", "missing").with(anonymous())).andExpect(status().isNotFound());
 	}
 
 	@Test

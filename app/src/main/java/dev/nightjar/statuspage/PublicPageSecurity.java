@@ -28,12 +28,15 @@ class PublicPageSecurity {
 		http.securityMatcher(PATH_PREFIX + "**")
 			.authorizeHttpRequests((requests) -> requests.requestMatchers(HttpMethod.GET, PATH_PREFIX + "*")
 				.permitAll()
+				// Asked by uptime checkers and proxies; answered like GET, without the body.
+				.requestMatchers(HttpMethod.HEAD, PATH_PREFIX + "*")
+				.permitAll()
 				.anyRequest()
 				.denyAll())
 			.securityContext((context) -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
 			.sessionManagement((sessions) -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache((cache) -> cache.disable())
-			// Nothing here changes state, and nothing but GET is let through.
+			// Nothing here changes state, and nothing but GET and HEAD is let through.
 			.csrf((csrf) -> csrf.disable())
 			.headers((headers) -> headers
 				.contentSecurityPolicy((csp) -> csp.policyDirectives(ContentSecurityPolicy.DIRECTIVES))

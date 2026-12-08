@@ -158,6 +158,17 @@ class PageTests {
 		mvc.perform(get("/")).andExpect(content().string(not(containsString("Secret"))));
 	}
 
+	/** A malformed address is the visitor's mistake, shown as a page like any other. */
+	@Test
+	void showsBadRequestsAsAPage() throws Exception {
+		mvc.perform(get("/monitors/{id}", "shop").accept(MediaType.TEXT_HTML))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().string(containsString("Bad request")));
+		mvc.perform(htmx(get("/monitors/uptime-summary")).param("id", "shop"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
+	}
+
 	@Test
 	void showsDailyUptimeInTheUsersTimeZone() throws Exception {
 		jdbc.sql("UPDATE users SET time_zone = 'America/New_York' WHERE id = ?").param(currentUser.id()).update();

@@ -8,9 +8,11 @@
 <p th:fragment="message" class="alert" role="alert"
 	th:text="${status == 404 ? 'Not found.' : 'This part could not be loaded.'}">Not found.</p>
 <main class="narrow">
-	<h1 th:text="${status == 404 ? 'Not found' : status == 429 ? 'Too many requests' : 'Something went wrong'}">Not found</h1>
+	<h1 th:text="${status == 404 ? 'Not found' : status == 429 ? 'Too many requests'
+		: status == 400 ? 'Bad request' : 'Something went wrong'}">Not found</h1>
 	<p class="muted" th:text="${status == 404 ? 'This page does not exist, or it belongs to someone else.'
 		: status == 429 ? 'Please wait a minute and try again.'
+		: status == 400 ? 'The address or the form is not valid. Check the link you followed.'
 		: 'The request could not be completed. Please try again.'}">Details</p>
 	<p><a th:href="@{/}">Back to monitors</a></p>
 </main>

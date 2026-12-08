@@ -28,7 +28,10 @@ passwords cannot be reset.
 - A link opens a page with a button rather than acting at once: mail scanners open
   links, but do not press buttons.
 - Asking for a link answers the same whether or not the address has an account, and
-  sends nothing to an unknown one. One address gets at most one email of a kind every
+  sends nothing to an unknown one. The account is looked up and the email sent after
+  the answer, so that its timing does not tell either. Registration, by contrast,
+  answers 409 for a taken address; its rate limit slows down anyone collecting them.
+  One address gets at most one email of a kind every
   two minutes, and one client network may ask 5 times an hour, like registrations.
 - Links point to `nightjar.mail.base-url`, never to the host the request named: that
   header is the attacker's to choose, and would send the token to their server.

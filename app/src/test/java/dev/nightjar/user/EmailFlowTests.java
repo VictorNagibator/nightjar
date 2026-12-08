@@ -1,7 +1,10 @@
 package dev.nightjar.user;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +30,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import static dev.nightjar.Xsrf.xsrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -63,6 +67,7 @@ class EmailFlowTests {
 		jdbc.sql("DELETE FROM registration_attempts").update();
 		jdbc.sql("DELETE FROM login_failures").update();
 		mail.sent.clear();
+		mail.gate = new CountDownLatch(0);
 	}
 
 	@Test
@@ -94,7 +99,26 @@ class EmailFlowTests {
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("If an account with this address awaits confirmation")));
 
+		assertNothingMoreSent(0);
+	}
+
+	/** How long the answer takes must not tell whether a message went out. */
+	@Test
+	void answersBeforeTheMailServerDoes() throws Exception {
+		register();
+		mvc.perform(htmx(post("/verify-email")).with(xsrf()).param("token", onlyLink(EMAIL).token()));
+		mail.sent.clear();
+		mail.gate = new CountDownLatch(1);
+		long start = System.nanoTime();
+
+		mvc.perform(htmx(post("/password-reset")).with(xsrf()).param("email", EMAIL))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("If the address has an account")));
+
+		assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
 		assertThat(mail.sent).isEmpty();
+		mail.gate.countDown();
+		assertThat(onlyLink(EMAIL).path()).isEqualTo("/password-reset/confirm");
 	}
 
 	@Test
@@ -102,7 +126,7 @@ class EmailFlowTests {
 		register();
 		mvc.perform(htmx(post("/verify-email/resend")).with(xsrf()).param("email", EMAIL)).andExpect(status().isOk());
 
-		assertThat(mail.sent).hasSize(1);
+		assertNothingMoreSent(1);
 	}
 
 	@Test
@@ -186,7 +210,15 @@ class EmailFlowTests {
 		return mvc.perform(post("/api/v1/auth/login").with(xsrf()).param("email", EMAIL).param("password", password));
 	}
 
+	/** Messages go out in the background: gives a late one the time to arrive. */
+	private void assertNothingMoreSent(int count) {
+		await().during(Duration.ofMillis(500))
+			.atMost(Duration.ofSeconds(2))
+			.untilAsserted(() -> assertThat(mail.sent).hasSize(count));
+	}
+
 	private Link onlyLink(String to) {
+		await().atMost(Duration.ofSeconds(5)).until(() -> !mail.sent.isEmpty());
 		assertThat(mail.sent).hasSize(1);
 		SimpleMailMessage message = mail.sent.getFirst();
 		assertThat(message.getTo()).containsExactly(to);
@@ -207,12 +239,21 @@ class EmailFlowTests {
 
 		final List<SimpleMailMessage> sent = new CopyOnWriteArrayList<>();
 
+		/** Holds messages back, like a slow mail server, until it opens. */
+		volatile CountDownLatch gate = new CountDownLatch(0);
+
 		@Bean
 		MailSender mailSender() {
 			return new MailSender() {
 
 				@Override
 				public void send(SimpleMailMessage... messages) {
+					try {
+						gate.await(10, TimeUnit.SECONDS);
+					}
+					catch (InterruptedException ex) {
+						Thread.currentThread().interrupt();
+					}
 					sent.addAll(List.of(messages));
 				}
 

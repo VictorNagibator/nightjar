@@ -1,17 +1,26 @@
 package dev.nightjar.user;
 
-import dev.nightjar.user.EmailTokens.Purpose;
+import java.util.concurrent.Executor;
 
+import dev.nightjar.user.EmailTokens.Purpose;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Confirming an email address and resetting a forgotten password, through links sent by
- * email. Whether an address has an account is never revealed: requests about unknown
- * addresses get the same answer and send nothing.
+ * email. Asking for a link never reveals whether an address has an account: requests
+ * about unknown addresses get the same answer and send nothing, and the account is
+ * looked up and the message sent after the answer, so that its timing tells nothing
+ * either. Registration does reveal a taken address, which its rate limit slows down.
  */
 @Service
 class AccountEmails {
+
+	private static final Logger logger = LoggerFactory.getLogger(AccountEmails.class);
 
 	private final UserAccounts accounts;
 
@@ -23,13 +32,16 @@ class AccountEmails {
 
 	private final LoginThrottle throttle;
 
+	private final Executor background;
+
 	AccountEmails(UserAccounts accounts, EmailTokens tokens, AccountMail mail, MailProperties properties,
-			LoginThrottle throttle) {
+			LoginThrottle throttle, @Qualifier("applicationTaskExecutor") Executor background) {
 		this.accounts = accounts;
 		this.tokens = tokens;
 		this.mail = mail;
 		this.properties = properties;
 		this.throttle = throttle;
+		this.background = background;
 	}
 
 	boolean enabled() {
@@ -49,11 +61,14 @@ class AccountEmails {
 			});
 	}
 
-	/** Sends a new link if the address belongs to an account that awaits confirmation. */
+	/**
+	 * Sends a new link, in the background, if the address belongs to an account that
+	 * awaits confirmation.
+	 */
 	void resendVerification(String email) {
-		accounts.findByEmail(email)
+		inBackground(() -> accounts.findByEmail(email)
 			.filter((account) -> !account.verified())
-			.ifPresent((account) -> sendVerification(account.id(), account.email()));
+			.ifPresent((account) -> sendVerification(account.id(), account.email())));
 	}
 
 	/** @return false if the link is unknown, used or expired */
@@ -62,19 +77,33 @@ class AccountEmails {
 		return tokens.consume(token, Purpose.VERIFY).flatMap(accounts::markVerified).isPresent();
 	}
 
-	/** Sends a link to choose a new password if the address belongs to an account. */
+	/**
+	 * Sends a link to choose a new password, in the background, if the address belongs to
+	 * an account.
+	 */
 	void requestPasswordReset(String email) {
 		if (!mail.enabled()) {
 			return;
 		}
-		accounts.findByEmail(email)
+		inBackground(() -> accounts.findByEmail(email)
 			.ifPresent((account) -> tokens
 				.issue(account.id(), Purpose.RESET, properties.resetLinkLifetime(), properties.resendInterval())
 				.ifPresent((token) -> {
 					if (!mail.sendPasswordReset(account.email(), token)) {
 						tokens.revoke(account.id(), Purpose.RESET);
 					}
-				}));
+				})));
+	}
+
+	private void inBackground(Runnable task) {
+		background.execute(() -> {
+			try {
+				task.run();
+			}
+			catch (RuntimeException ex) {
+				logger.warn("Could not send an account email", ex);
+			}
+		});
 	}
 
 	/**

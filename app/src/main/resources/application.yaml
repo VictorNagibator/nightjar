@@ -6,6 +6,12 @@ spring:
   threads:
     virtual:
       enabled: true
+  # Account emails go out in the background: let those under way finish on shutdown.
+  task:
+    execution:
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
   # Sessions live in PostgreSQL, shared by all instances; Flyway creates the tables.
   session:
     jdbc:

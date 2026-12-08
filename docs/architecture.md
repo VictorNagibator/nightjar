@@ -55,7 +55,9 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
   due again soon, and checking a backlog late would only show stale results.
 - Delivery is at most once, like a check whose instance dies: a lost request leaves a
   gap that shows as unwatched time, never a made-up outage. A report delivered twice
-  is stored once.
+  is stored once. A report that cannot be stored, such as while the database restarts,
+  is retried at growing intervals for up to 15 minutes, holding up the reports of its
+  partition, and then skipped.
 - The monitor's timeout covers the whole exchange: DNS, connection, TLS, redirects and
   response headers. The body is never read.
 - Redirects are followed unless the expected status is itself 3xx.

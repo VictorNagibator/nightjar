@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import dev.nightjar.KafkaTestcontainersConfiguration;
 import dev.nightjar.TestcontainersConfiguration;
@@ -17,18 +19,23 @@ import dev.nightjar.user.WithUser;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 /** The web application's side: checker services are played by the test. */
 @SpringBootTest(properties = "nightjar.checks.transport=kafka")
@@ -50,6 +57,28 @@ class KafkaChecksTests {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@MockitoSpyBean
+	CheckHistory history;
+
+	/** How long storing reports fails from the first try, as while the database restarts. */
+	private volatile Duration failFor = Duration.ZERO;
+
+	private final AtomicLong failingUntil = new AtomicLong();
+
+	private final AtomicInteger attempts = new AtomicInteger();
+
+	@BeforeEach
+	void failWhileAsked() {
+		doAnswer((invocation) -> {
+			failingUntil.compareAndSet(0, System.nanoTime() + failFor.toNanos());
+			if (System.nanoTime() < failingUntil.get()) {
+				attempts.incrementAndGet();
+				throw new TransientDataAccessResourceException("The database is restarting");
+			}
+			return invocation.callRealMethod();
+		}).when(history).record(any(), any());
+	}
 
 	@AfterEach
 	void deleteMonitors() {
@@ -88,6 +117,19 @@ class KafkaChecksTests {
 		// Reports of one monitor arrive in order, so the last one comes after the others.
 		await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(results(id)).hasSize(2));
 		assertThat(results(id)).containsExactly("CONNECT", "ok");
+	}
+
+	/** A report is not lost while the database is briefly away. */
+	@Test
+	void keepsTryingToStoreAReport() {
+		long id = insertMonitor("now() - interval '1 minute'");
+		CheckRequest request = new CheckRequest(id, "https://example.com", "GET", 10_000, 200);
+		failFor = Duration.ofSeconds(10);
+
+		report(CheckMessages.write(new CheckReport(request, CheckResult.response(Instant.now(), 200, 30, true))));
+
+		await().atMost(Duration.ofSeconds(45)).untilAsserted(() -> assertThat(results(id)).containsExactly("ok"));
+		assertThat(attempts).hasPositiveValue();
 	}
 
 	@Test

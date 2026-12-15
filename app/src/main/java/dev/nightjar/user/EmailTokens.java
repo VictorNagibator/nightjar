@@ -1,15 +1,10 @@
 package dev.nightjar.user;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Base64;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -27,8 +22,6 @@ class EmailTokens {
 
 	}
 
-	private final SecureRandom random = new SecureRandom();
-
 	private final JdbcClient jdbc;
 
 	private final Clock clock;
@@ -44,9 +37,7 @@ class EmailTokens {
 	 * @return the new token, or empty if it is too soon for another
 	 */
 	Optional<String> issue(long userId, Purpose purpose, Duration lifetime, Duration interval) {
-		byte[] bytes = new byte[32];
-		random.nextBytes(bytes);
-		String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+		String token = Secrets.generate();
 		Instant now = clock.instant();
 		int stored = jdbc.sql("""
 				INSERT INTO email_tokens (user_id, purpose, token_hash, created_at, expires_at)
@@ -57,7 +48,7 @@ class EmailTokens {
 				""")
 			.param("user", userId)
 			.param("purpose", purpose.name())
-			.param("hash", hash(token))
+			.param("hash", Secrets.hash(token))
 			.param("now", utc(now))
 			.param("expires", utc(now.plus(lifetime)))
 			.param("resendAfter", utc(now.minus(interval)))
@@ -81,7 +72,7 @@ class EmailTokens {
 		return jdbc.sql("""
 				DELETE FROM email_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?
 				RETURNING user_id
-				""").params(hash(token), purpose.name(), utc(clock.instant())).query(Long.class).optional();
+				""").params(Secrets.hash(token), purpose.name(), utc(clock.instant())).query(Long.class).optional();
 	}
 
 	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
@@ -91,15 +82,6 @@ class EmailTokens {
 
 	private static OffsetDateTime utc(Instant instant) {
 		return instant.atOffset(ZoneOffset.UTC);
-	}
-
-	private static byte[] hash(String token) {
-		try {
-			return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 is always available", ex);
-		}
 	}
 
 }

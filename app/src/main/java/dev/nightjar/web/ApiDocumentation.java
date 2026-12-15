@@ -32,6 +32,8 @@ class ApiDocumentation {
 
 	private static final String SESSION = "session";
 
+	private static final String TOKEN = "token";
+
 	private static final String PROBLEM = "Problem";
 
 	private static final String ACCOUNT_TAG = "Account";
@@ -47,7 +49,9 @@ class ApiDocumentation {
 						Sign in with `POST /api/v1/auth/login`, which sets the `SESSION` cookie. \
 						Every response without an `XSRF-TOKEN` cookie sets one; unsafe requests must \
 						send its value in the `X-XSRF-TOKEN` header. Swagger UI does both for you. \
-						Errors are problem details (RFC 9457).""")
+						Scripts can instead send an API token, made on the Account page or with \
+						`POST /api/v1/auth/tokens`, as `Authorization: Bearer <token>`: no session, \
+						no CSRF token. Errors are problem details (RFC 9457).""")
 				.license(new License().name("MIT").url("https://opensource.org/license/mit")))
 			.components(new Components()
 				.addSecuritySchemes(SESSION,
@@ -55,8 +59,13 @@ class ApiDocumentation {
 							.in(SecurityScheme.In.COOKIE)
 							.name("SESSION")
 							.description("Set by signing in."))
+				.addSecuritySchemes(TOKEN,
+						new SecurityScheme().type(SecurityScheme.Type.HTTP)
+							.scheme("bearer")
+							.description("An API token, such as nj_…; it cannot manage API tokens."))
 				.addSchemas(PROBLEM, problemSchema()))
-			.addSecurityItem(new SecurityRequirement().addList(SESSION));
+			.addSecurityItem(new SecurityRequirement().addList(SESSION))
+			.addSecurityItem(new SecurityRequirement().addList(TOKEN));
 	}
 
 	/**
@@ -70,17 +79,18 @@ class ApiDocumentation {
 				ApiResponses responses = operation.getResponses();
 				boolean open = operation.getSecurity() != null && operation.getSecurity().isEmpty();
 				if (!open) {
-					responses.putIfAbsent("401", problem("Not signed in"));
+					responses.putIfAbsent("401", problem("Not signed in, or the API token is invalid"));
 				}
 				if (path.contains("{id}")) {
-					responses.putIfAbsent("404", problem("No such monitor, or not yours"));
+					responses.putIfAbsent("404", problem(path.startsWith("/api/v1/auth/tokens") ? "No such token, or not yours"
+							: "No such monitor, or not yours"));
 				}
 				if (operation.getRequestBody() != null
 						|| (operation.getParameters() != null && !operation.getParameters().isEmpty())) {
 					responses.putIfAbsent("400", problem("Invalid input"));
 				}
 				if (method != PathItem.HttpMethod.GET) {
-					responses.putIfAbsent("403", problem("Missing or wrong X-XSRF-TOKEN header"));
+					responses.putIfAbsent("403", problem("Missing or wrong X-XSRF-TOKEN header, with a session"));
 				}
 			}));
 			// Their responses are complete as they are.

@@ -12,8 +12,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 
 /** The signed-in user's own account. */
@@ -30,12 +32,16 @@ class AccountSettingsPages {
 
 	private final UserAccounts accounts;
 
-	AccountSettingsPages(UserAccounts accounts) {
+	private final ApiTokens tokens;
+
+	AccountSettingsPages(UserAccounts accounts, ApiTokens tokens) {
 		this.accounts = accounts;
+		this.tokens = tokens;
 	}
 
 	@GetMapping("/account")
 	String show(@AuthenticationPrincipal UserPrincipal user, Model model) {
+		addTokens(model, user.id());
 		return form(model, accounts.of(user.id()).getId(), false);
 	}
 
@@ -49,6 +55,39 @@ class AccountSettingsPages {
 		}
 		accounts.changeTimeZone(user.id(), ZoneId.of(settings.timeZone()));
 		return form(model, settings.timeZone(), true) + " :: form";
+	}
+
+	/** Shows the new token once, above the list. */
+	@PostMapping("/account/tokens")
+	String createToken(@AuthenticationPrincipal UserPrincipal user,
+			@Valid @ModelAttribute ApiTokenController.CreateTokenRequest request, BindingResult binding,
+			HttpServletResponse response, Model model) {
+		if (binding.hasErrors()) {
+			response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
+			model.addAttribute("tokenError", "Name the token: up to 100 characters.");
+		}
+		else {
+			tokens.create(user.id(), request.name().strip()).ifPresentOrElse(
+					(created) -> model.addAttribute("createdToken", created), () -> {
+						response.setStatus(HttpStatus.CONFLICT.value());
+						model.addAttribute("tokenError", "You already have %d tokens, the most allowed. Revoke one first."
+							.formatted(ApiTokens.MAX_PER_USER));
+					});
+		}
+		addTokens(model, user.id());
+		return "user/account :: tokens";
+	}
+
+	@DeleteMapping("/account/tokens/{id}")
+	String revokeToken(@AuthenticationPrincipal UserPrincipal user, @PathVariable long id, Model model) {
+		tokens.revoke(user.id(), id);
+		addTokens(model, user.id());
+		return "user/account :: tokens";
+	}
+
+	private void addTokens(Model model, long userId) {
+		model.addAttribute("tokens", tokens.list(userId));
+		model.addAttribute("tokenLimit", ApiTokens.MAX_PER_USER);
 	}
 
 	private static String form(Model model, String selected, boolean saved) {

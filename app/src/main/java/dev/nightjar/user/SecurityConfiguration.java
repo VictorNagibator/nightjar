@@ -30,16 +30,19 @@ import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Session-based authentication for the API. Unsafe requests carry the value of the
- * {@code XSRF-TOKEN} cookie in the {@code X-XSRF-TOKEN} header.
+ * Session-based authentication for the pages and the API. Unsafe requests carry the
+ * value of the {@code XSRF-TOKEN} cookie in the {@code X-XSRF-TOKEN} header. API
+ * clients may send an API token instead.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({ LoginProperties.class, RegistrationProperties.class, MailProperties.class })
@@ -71,6 +74,37 @@ class SecurityConfiguration {
 			.requestCache((cache) -> cache.disable())
 			// No session or cookie is used here, and nothing but GET is let through.
 			.csrf((csrf) -> csrf.disable());
+		return http.build();
+	}
+
+	/**
+	 * API requests with a bearer token: no session, so no CSRF token either, since the
+	 * browser never adds the header by itself. A session cookie sent along is ignored.
+	 * Tokens cannot manage tokens: a stolen one cannot make itself a successor.
+	 */
+	@Bean
+	@Order(Ordered.HIGHEST_PRECEDENCE + 2)
+	SecurityFilterChain apiTokenSecurityFilterChain(HttpSecurity http,
+			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, ApiTokens tokens) {
+		var problems = new ProblemResponses(resolver);
+		RequestMatcher api = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
+		http.securityMatcher((request) -> ApiTokenFilter.hasBearerToken(request) && api.matches(request))
+			.authorizeHttpRequests((requests) -> requests.requestMatchers("/api/v1/auth/tokens", "/api/v1/auth/tokens/**")
+				.denyAll()
+				.anyRequest()
+				.authenticated())
+			.addFilterBefore(new ApiTokenFilter(tokens, problems), BasicAuthenticationFilter.class)
+			.securityContext((context) -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
+			.sessionManagement((sessions) -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.requestCache((cache) -> cache.disable())
+			.csrf((csrf) -> csrf.disable())
+			.exceptionHandling((exceptions) -> exceptions
+				.authenticationEntryPoint((request, response, ex) -> problems.send(request, response,
+						ApiTokenFilter.invalidToken()))
+				.accessDeniedHandler((request, response, ex) -> problems.send(request, response, HttpStatus.FORBIDDEN,
+						"API tokens cannot manage API tokens: sign in to do that")))
+			.headers((headers) -> headers
+				.contentSecurityPolicy((csp) -> csp.policyDirectives(ContentSecurityPolicy.DIRECTIVES)));
 		return http.build();
 	}
 

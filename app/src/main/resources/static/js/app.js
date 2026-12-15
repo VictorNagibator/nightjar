@@ -158,9 +158,27 @@
 		});
 	};
 
+	// A new API token, shown once.
+	const offerCopy = (root) => {
+		root.querySelectorAll('button[data-copy]').forEach((button) => {
+			const source = button.parentElement.querySelector('[data-copy-source]');
+			button.addEventListener('click', async () => {
+				try {
+					await navigator.clipboard.writeText(source.value);
+					toast('Copied.');
+				}
+				catch {
+					source.select();
+					toast('Copy it with Ctrl+C.');
+				}
+			});
+		});
+	};
+
 	const initialize = (root) => {
 		localizeTimes(root);
 		offerBrowserZone(root);
+		offerCopy(root);
 		root.querySelectorAll('canvas[data-latency-chart]').forEach(drawLatency);
 	};
 

@@ -2,6 +2,7 @@
 
 Everything the pages do is also available as JSON under `/api/v1`. The API uses the
 same session cookie and CSRF token as the browser; see [Security](security.md#authentication).
+Scripts can use an [API token](#api-tokens) instead.
 
 The running application describes the API in OpenAPI 3.1 at `/v3/api-docs` and shows
 it in Swagger UI at http://localhost:8080/swagger-ui.html, where requests can be tried
@@ -17,6 +18,9 @@ the operations still need a session.
 | `POST /api/v1/auth/logout` | Sign out |
 | `GET /api/v1/auth/me` | The signed-in user and their time zone |
 | `PUT /api/v1/auth/me` | Change the account's settings: `timeZone`, such as `Europe/Berlin` |
+| `GET /api/v1/auth/tokens` | Your API tokens, without the tokens themselves; session only |
+| `POST /api/v1/auth/tokens` | Create an API token: `name`. The response is the only place where the token appears; session only |
+| `DELETE /api/v1/auth/tokens/{id}` | Revoke an API token; session only |
 | `POST /api/v1/monitors` | Create; only `name` and `url` are required |
 | `GET /api/v1/monitors?page=0&size=20` | List, newest first |
 | `GET /api/v1/monitors/{id}` | Read |
@@ -52,3 +56,22 @@ curl -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: applicatio
   -d '{"name": "Example", "url": "https://example.com"}' \
   http://localhost:8080/api/v1/monitors
 ```
+
+## API tokens
+
+A script, a CI job or a deployment tool can use the API without signing in: create a
+token on the Account page, or with `POST /api/v1/auth/tokens` while signed in, and send
+it in the `Authorization` header. No cookie jar, no CSRF token:
+
+```sh
+token=nj_...   # shown once, when it is created
+curl -H "Authorization: Bearer $token" http://localhost:8080/api/v1/monitors
+curl -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+  -d '{"name": "Example", "url": "https://example.com"}' \
+  http://localhost:8080/api/v1/monitors
+```
+
+A token acts as its owner on every endpoint but those of API tokens, until it is
+revoked. A request with a token that is unknown or revoked gets 401 with
+`WWW-Authenticate: Bearer error="invalid_token"`. See
+[Security](security.md#api-tokens) for how tokens are kept.

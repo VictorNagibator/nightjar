@@ -4,7 +4,7 @@
 	<title>Account · Nightjar</title>
 </head>
 <body>
-<main class="narrow">
+<main class="medium">
 	<h1>Account</h1>
 	<form th:fragment="form" class="card form" hx-post="/account" hx-swap="outerHTML" hx-disabled-elt="find button">
 		<h2>Time zone</h2>
@@ -22,6 +22,59 @@
 			<button type="button" class="link">Use it</button></p>
 		<div><button type="submit" class="primary">Save</button></div>
 	</form>
+	<section th:fragment="tokens" id="api-tokens" class="card form">
+		<div class="row spread">
+			<h2>API tokens</h2>
+			<span class="muted num" th:text="|${tokens.size()} of ${tokenLimit}|">1 of 10</span>
+		</div>
+		<p class="muted">A script can use the <a href="/swagger-ui.html">REST API</a> with a token instead of signing
+			in: it sends <code>Authorization: Bearer</code> and the token. A token acts as you on everything but
+			tokens, until you revoke it; changing your password revokes them all.</p>
+		<div class="notice" role="status" th:if="${createdToken}">
+			<p>Copy the token now: it is not shown again.</p>
+			<div class="row token-row">
+				<input readonly aria-label="New API token" th:value="${createdToken.token()}" data-copy-source
+					value="nj_…">
+				<button type="button" data-copy>Copy</button>
+			</div>
+		</div>
+		<p class="alert" role="alert" th:if="${tokenError}" th:text="${tokenError}">Name the token</p>
+		<form class="row" hx-post="/account/tokens" hx-target="#api-tokens" hx-swap="outerHTML"
+				hx-disabled-elt="find button">
+			<label class="grow">Name
+				<input name="name" required maxlength="100" placeholder="Deploy script">
+			</label>
+			<button type="submit" class="primary">Create token</button>
+		</form>
+		<table th:unless="${tokens.isEmpty()}">
+			<thead>
+				<tr>
+					<th scope="col">Name</th>
+					<th scope="col">Token</th>
+					<th scope="col" class="hide-narrow">Created</th>
+					<th scope="col">Last used</th>
+					<th scope="col"><span class="visually-hidden">Actions</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr th:each="token : ${tokens}">
+					<td th:text="${token.name()}">Deploy script</td>
+					<td class="num muted" th:text="|nj_…${token.hint()}|">nj_…a1B2</td>
+					<td class="hide-narrow"><time th:datetime="${token.createdAt()}" th:text="${token.createdAt()}">2026-12-15</time></td>
+					<td>
+						<time th:if="${token.lastUsedAt()}" th:datetime="${token.lastUsedAt()}"
+							th:text="${token.lastUsedAt()}">2026-12-15</time>
+						<span class="muted" th:unless="${token.lastUsedAt()}">Never</span>
+					</td>
+					<td class="right">
+						<button type="button" class="danger" th:attr="hx-delete=|/account/tokens/${token.id()}|"
+							hx-target="#api-tokens" hx-swap="outerHTML"
+							hx-confirm="Revoke this token? Scripts that use it stop working.">Revoke</button>
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</section>
 </main>
 </body>
 </html>

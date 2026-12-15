@@ -5,7 +5,7 @@ that keep one account from overloading anyone.
 
 ## Authentication
 
-- Sessions, not tokens: the client holds only the `SESSION` cookie, `HttpOnly` and
+- The pages use sessions, not tokens: the browser holds only the `SESSION` cookie, `HttpOnly` and
   `SameSite=Lax`. Sessions are kept in PostgreSQL, so they survive restarts and every
   instance sees them. The session id changes on login.
 - Every response without an `XSRF-TOKEN` cookie sets one. Unsafe requests must send
@@ -14,6 +14,25 @@ that keep one account from overloading anyone.
   answer, which takes about as long.
 
 The [API page](api.md#signing-in-with-curl) shows these steps with curl.
+
+## API tokens
+
+Scripts use the API with personal tokens instead of a session; see
+[REST API](api.md#api-tokens).
+
+- A token is `nj_` and 256 random bits. The prefix lets secret scanners and people
+  recognise a leaked one. Only its SHA-256 hash is stored, along with its last four
+  characters to tell tokens apart; the user sees the whole token once, when it is made.
+- Requests with a token go through their own filter chain: no session is created or
+  read, and no CSRF token is asked for, because a browser never adds the
+  `Authorization` header by itself. A token is honoured on `/api/**` only; pages need
+  a session.
+- A token cannot list, create or revoke tokens, so a stolen one cannot make itself a
+  successor that outlives its revocation. That takes signing in.
+- Changing the password revokes every token, as it ends every session: whoever knew
+  the old password may have made one.
+- At most 10 tokens per account. The time of last use is recorded to the minute, so
+  that a request does not write to the database each time.
 
 ## Email confirmation and password reset
 
@@ -35,7 +54,8 @@ passwords cannot be reset.
   two minutes, and one client network may ask 5 times an hour, like registrations.
 - Links point to `nightjar.mail.base-url`, never to the host the request named: that
   header is the attacker's to choose, and would send the token to their server.
-- A new password signs the account out of every session, and confirms the address,
+- A new password signs the account out of every session, revokes its API tokens, and
+  confirms the address,
   since the link arrived there.
 - Accounts made before confirmation existed count as confirmed.
 

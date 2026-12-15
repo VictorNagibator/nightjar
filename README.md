@@ -41,6 +41,8 @@ for the pages; Prometheus and Grafana.
   connection limits, login and registration throttling, confirmed email addresses.
 - **Scales out:** any number of web instances share one database without a
   coordinator, and checker services take work from Kafka.
+- **REST API** for everything the pages do, described in OpenAPI, with personal API
+  tokens for scripts and CI.
 - **Observable:** Prometheus metrics and a ready-made Grafana dashboard.
 
 ## Try it

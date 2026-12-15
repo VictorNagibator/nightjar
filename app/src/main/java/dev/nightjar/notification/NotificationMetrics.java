@@ -13,48 +13,49 @@ import org.springframework.stereotype.Component;
 
 /**
  * Delivery attempts on this instance, and the alerts waiting across all instances: take
- * the maximum of that one, not the sum. A growing queue means Telegram is unreachable.
+ * the maximum of that one, not the sum. A growing queue means a
+ * channel is unreachable.
  */
 @Component
 class NotificationMetrics {
 
 	private final JdbcClient jdbc;
 
-	private final Counter sent;
-
-	private final Counter failed;
-
-	private final Counter retried;
+	private final MeterRegistry registry;
 
 	private final AtomicLong pending = new AtomicLong();
 
 	NotificationMetrics(JdbcClient jdbc, MeterRegistry registry) {
 		this.jdbc = jdbc;
-		this.sent = attempts(registry, "sent");
-		this.failed = attempts(registry, "failed");
-		this.retried = attempts(registry, "retried");
+		this.registry = registry;
+		for (Channel channel : Channel.values()) {
+			for (String result : new String[] { "sent", "failed", "retried" }) {
+				attempts(channel, result);
+			}
+		}
 		Gauge.builder("nightjar.notifications.pending", pending, AtomicLong::get)
 			.description("Alerts waiting to be delivered")
 			.register(registry);
 	}
 
-	private static Counter attempts(MeterRegistry registry, String result) {
+	private Counter attempts(Channel channel, String result) {
 		return Counter.builder("nightjar.notifications")
 			.description("Delivery attempts: sent, failed for good, or to be retried")
+			.tag("channel", channel.name().toLowerCase(java.util.Locale.ROOT))
 			.tag("result", result)
 			.register(registry);
 	}
 
-	void sent() {
-		sent.increment();
+	void sent(Channel channel) {
+		attempts(channel, "sent").increment();
 	}
 
-	void failed() {
-		failed.increment();
+	void failed(Channel channel) {
+		attempts(channel, "failed").increment();
 	}
 
-	void retried() {
-		retried.increment();
+	void retried(Channel channel) {
+		attempts(channel, "retried").increment();
 	}
 
 	@Scheduled(fixedDelay = 30, timeUnit = TimeUnit.SECONDS)

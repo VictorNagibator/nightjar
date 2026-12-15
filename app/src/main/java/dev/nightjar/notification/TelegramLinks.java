@@ -73,6 +73,10 @@ class TelegramLinks {
 			.optional();
 	}
 
+	Optional<Long> chatOf(long userId) {
+		return jdbc.sql("SELECT chat_id FROM telegram_links WHERE user_id = ?").param(userId).query(Long.class).optional();
+	}
+
 	@Transactional
 	public void unlinkUser(long userId) {
 		jdbc.sql("DELETE FROM telegram_links WHERE user_id = ?").param(userId).update();

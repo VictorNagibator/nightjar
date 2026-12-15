@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 
 import dev.nightjar.incident.IncidentEvent;
+import dev.nightjar.monitor.MonitorInfo;
 import dev.nightjar.user.UserTimeZones;
 
 import org.springframework.context.event.EventListener;
@@ -42,47 +43,58 @@ class Outbox {
 		this.clock = clock;
 	}
 
+	/** Writes the alert for every channel that its user turned on. */
 	@EventListener
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void on(IncidentEvent event) {
+		MonitorInfo monitor = event.monitor();
 		switch (event) {
-			case IncidentEvent.Opened opened -> add(event, "DOWN", """
+			case IncidentEvent.Opened opened -> add(event, Channel.TELEGRAM, "DOWN", """
 					🔴 %s is down
 					%s
 					Reason: %s
-					Since: %s""".formatted(opened.monitor().name(), opened.monitor().url(), opened.cause(),
-					TIME.withZone(timeZones.of(opened.monitor().userId())).format(opened.startedAt())));
-			case IncidentEvent.Recovered recovered -> add(event, "RECOVERED", """
+					Since: %s""".formatted(monitor.name(), monitor.url(), opened.cause(),
+					TIME.withZone(timeZones.of(monitor.userId())).format(opened.startedAt())));
+			case IncidentEvent.Recovered recovered -> add(event, Channel.TELEGRAM, "RECOVERED", """
 					🟢 %s is up again
 					%s
-					Downtime: %s""".formatted(recovered.monitor().name(), recovered.monitor().url(),
+					Downtime: %s""".formatted(monitor.name(), monitor.url(),
 					format(Duration.between(recovered.startedAt(), recovered.resolvedAt()))));
 		}
 	}
 
-	/** Skips users without Telegram: they should not get old alerts once they connect. */
-	private void add(IncidentEvent event, String type, String text) {
+	/**
+	 * Only for users who have turned the channel on: they should not get old alerts once
+	 * they do.
+	 */
+	private void add(IncidentEvent event, Channel channel, String type, String text) {
+		String settings = switch (channel) {
+			case TELEGRAM -> "telegram_links";
+		};
 		OffsetDateTime now = now();
 		jdbc.sql("""
-				INSERT INTO notification_outbox (user_id, incident_id, type, text, next_attempt_at, created_at)
-				SELECT user_id, ?, ?, ?, ?, ? FROM telegram_links WHERE user_id = ?
-				""").params(event.incidentId(), type, text, now, now, event.monitor().userId()).update();
+				INSERT INTO notification_outbox (user_id, incident_id, channel, type, text, next_attempt_at, created_at)
+				SELECT user_id, ?, ?, ?, ?, ?, ? FROM %s WHERE user_id = ?
+				""".formatted(settings))
+			.params(event.incidentId(), channel.name(), type, text, now, now, event.monitor().userId())
+			.update();
 	}
 
 	/**
-	 * Takes the next due message and hides it from other senders for the duration of the
-	 * lease. Never overtakes an earlier message about the same incident.
+	 * Takes the channel's next due message and hides it from other senders for the
+	 * duration of the lease. Never overtakes an earlier message about the same incident on
+	 * the same channel.
 	 */
 	@Transactional
-	public Optional<Delivery> claim() {
+	public Optional<Delivery> claim(Channel channel) {
 		return jdbc.sql("""
 				WITH due AS MATERIALIZED (
 				    SELECT o.id FROM notification_outbox o
-				    WHERE o.status = 'PENDING' AND o.next_attempt_at <= :now
+				    WHERE o.status = 'PENDING' AND o.channel = :channel AND o.next_attempt_at <= :now
 				      AND NOT EXISTS (
 				          SELECT 1 FROM notification_outbox earlier
-				          WHERE earlier.incident_id = o.incident_id AND earlier.id < o.id
-				            AND earlier.status = 'PENDING')
+				          WHERE earlier.incident_id = o.incident_id AND earlier.channel = o.channel
+				            AND earlier.id < o.id AND earlier.status = 'PENDING')
 				    ORDER BY o.next_attempt_at, o.id
 				    LIMIT 1
 				    FOR UPDATE OF o SKIP LOCKED
@@ -91,13 +103,14 @@ class Outbox {
 				SET attempts = o.attempts + 1, next_attempt_at = :leaseEnd
 				FROM due
 				WHERE o.id = due.id
-				RETURNING o.id, o.text, o.attempts, o.created_at,
-				    (SELECT l.chat_id FROM telegram_links l WHERE l.user_id = o.user_id) AS chat_id
+				RETURNING o.id, o.user_id, o.type, o.text, o.attempts, o.created_at
 				""")
+			.param("channel", channel.name())
 			.param("now", now())
 			.param("leaseEnd", now().plus(LEASE))
-			.query((rs, _) -> new Delivery(rs.getLong("id"), rs.getObject("chat_id", Long.class), rs.getString("text"),
-					rs.getInt("attempts"), rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+			.query((rs, _) -> new Delivery(rs.getLong("id"), channel, rs.getLong("user_id"), rs.getString("type"),
+					rs.getString("text"), rs.getInt("attempts"),
+					rs.getObject("created_at", OffsetDateTime.class).toInstant()))
 			.optional();
 	}
 
@@ -138,10 +151,6 @@ class Outbox {
 			text.append(duration.toMinutesPart()).append("m ");
 		}
 		return text.append(duration.toSecondsPart()).append('s').toString();
-	}
-
-	/** @param chatId null if the user has disconnected Telegram in the meantime */
-	record Delivery(long id, Long chatId, String text, int attempts, Instant createdAt) {
 	}
 
 }

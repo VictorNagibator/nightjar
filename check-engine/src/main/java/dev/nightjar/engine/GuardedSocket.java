@@ -4,9 +4,19 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.Socket;
 import java.net.SocketAddress;
 import java.net.UnknownHostException;
+
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.SchemePortResolver;
+import org.apache.hc.client5.http.impl.io.DefaultHttpClientConnectionOperator;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.io.HttpClientConnectionOperator;
+import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
+import org.apache.hc.core5.http.URIScheme;
+import org.apache.hc.core5.http.config.RegistryBuilder;
 
 /**
  * A socket that connects only to addresses its policy permits, and only while the
@@ -26,6 +36,29 @@ final class GuardedSocket extends Socket {
 	GuardedSocket(AddressPolicy policy, ConnectionLimiter limiter) {
 		this.policy = policy;
 		this.limiter = limiter;
+	}
+
+	/** A connection manager that opens every connection through a guarded socket. */
+	static PoolingHttpClientConnectionManagerBuilder connectionManager(AddressPolicy policy,
+			ConnectionLimiter limiter) {
+		return new PoolingHttpClientConnectionManagerBuilder() {
+
+			@Override
+			protected HttpClientConnectionOperator createConnectionOperator(SchemePortResolver schemePortResolver,
+					DnsResolver dnsResolver, TlsSocketStrategy tlsSocketStrategy) {
+				return new DefaultHttpClientConnectionOperator((Proxy proxy) -> {
+					// No proxy is configured; one would be connected to in place of the target.
+					if (proxy != null && proxy.type() != Proxy.Type.DIRECT) {
+						throw new IOException("Proxies are not supported");
+					}
+					return new GuardedSocket(policy, limiter);
+				}, schemePortResolver, dnsResolver,
+						RegistryBuilder.<TlsSocketStrategy>create()
+							.register(URIScheme.HTTPS.id, tlsSocketStrategy)
+							.build());
+			}
+
+		};
 	}
 
 	/** {@link Socket#connect(SocketAddress)} delegates here as well. */

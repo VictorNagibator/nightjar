@@ -10,6 +10,7 @@ import java.util.Optional;
 
 import dev.nightjar.incident.IncidentEvent;
 import dev.nightjar.monitor.MonitorInfo;
+import dev.nightjar.user.UserEmails;
 import dev.nightjar.user.UserTimeZones;
 
 import org.springframework.context.event.EventListener;
@@ -20,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Alerts are stored in the transaction that changes the incident and sent later, so an
- * alert exists exactly when its incident does, whatever happens to Telegram.
+ * alert exists exactly when its incident does, whatever happens to Telegram or the
+ * mail server.
  */
 @Component
 class Outbox {
@@ -35,11 +37,14 @@ class Outbox {
 
 	private final UserTimeZones timeZones;
 
+	private final UserEmails emails;
+
 	private final Clock clock;
 
-	Outbox(JdbcClient jdbc, UserTimeZones timeZones, Clock clock) {
+	Outbox(JdbcClient jdbc, UserTimeZones timeZones, UserEmails emails, Clock clock) {
 		this.jdbc = jdbc;
 		this.timeZones = timeZones;
+		this.emails = emails;
 		this.clock = clock;
 	}
 
@@ -48,18 +53,30 @@ class Outbox {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void on(IncidentEvent event) {
 		MonitorInfo monitor = event.monitor();
+		String type;
+		String message;
 		switch (event) {
-			case IncidentEvent.Opened opened -> add(event, Channel.TELEGRAM, "DOWN", """
-					🔴 %s is down
-					%s
-					Reason: %s
-					Since: %s""".formatted(monitor.name(), monitor.url(), opened.cause(),
-					TIME.withZone(timeZones.of(monitor.userId())).format(opened.startedAt())));
-			case IncidentEvent.Recovered recovered -> add(event, Channel.TELEGRAM, "RECOVERED", """
-					🟢 %s is up again
-					%s
-					Downtime: %s""".formatted(monitor.name(), monitor.url(),
-					format(Duration.between(recovered.startedAt(), recovered.resolvedAt()))));
+			case IncidentEvent.Opened opened -> {
+				type = "DOWN";
+				message = """
+						%s is down
+						%s
+						Reason: %s
+						Since: %s""".formatted(monitor.name(), monitor.url(), opened.cause(),
+						TIME.withZone(timeZones.of(monitor.userId())).format(opened.startedAt()));
+			}
+			case IncidentEvent.Recovered recovered -> {
+				type = "RECOVERED";
+				message = """
+						%s is up again
+						%s
+						Downtime: %s""".formatted(monitor.name(), monitor.url(),
+						format(Duration.between(recovered.startedAt(), recovered.resolvedAt())));
+			}
+		}
+		add(event, Channel.TELEGRAM, type, (type.equals("DOWN") ? "🔴 " : "🟢 ") + message);
+		if (emails.enabled()) {
+			add(event, Channel.EMAIL, type, message);
 		}
 	}
 
@@ -70,6 +87,7 @@ class Outbox {
 	private void add(IncidentEvent event, Channel channel, String type, String text) {
 		String settings = switch (channel) {
 			case TELEGRAM -> "telegram_links";
+			case EMAIL -> "email_alerts";
 		};
 		OffsetDateTime now = now();
 		jdbc.sql("""

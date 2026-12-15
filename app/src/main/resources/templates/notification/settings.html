@@ -36,6 +36,22 @@
 			</div>
 		</th:block>
 	</section>
+	<section th:fragment="email" id="email-alerts" class="card">
+		<h2>Email</h2>
+		<p class="muted" th:unless="${emailAvailable}">This server does not send email.</p>
+		<th:block th:if="${emailAvailable}">
+			<p th:if="${emailEnabled}"><span class="status up">On</span> Alerts about outages and recoveries go to
+				<strong th:text="${userEmail}">you@example.com</strong>.</p>
+			<p th:unless="${emailEnabled}">Get an email at <strong th:text="${userEmail}">you@example.com</strong>
+				when a monitor goes down and when it recovers.</p>
+			<form hx-post="/settings/email" hx-target="#email-alerts" hx-swap="outerHTML" hx-disabled-elt="find button">
+				<input type="hidden" name="enabled" th:value="${!emailEnabled}">
+				<button type="submit" th:class="${emailEnabled ? 'danger' : 'primary'}"
+					th:text="${emailEnabled ? 'Turn off' : 'Turn on'}">Turn on</button>
+			</form>
+		</th:block>
+	</section>
+
 </main>
 </body>
 </html>

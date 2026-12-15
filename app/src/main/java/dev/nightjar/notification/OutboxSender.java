@@ -29,13 +29,17 @@ class OutboxSender {
 
 	private final TelegramSender telegram;
 
+	private final EmailSender email;
+
 	private final NotificationMetrics metrics;
 
 	private final Clock clock;
 
-	OutboxSender(Outbox outbox, TelegramSender telegram, NotificationMetrics metrics, Clock clock) {
+	OutboxSender(Outbox outbox, TelegramSender telegram, EmailSender email, NotificationMetrics metrics,
+			Clock clock) {
 		this.outbox = outbox;
 		this.telegram = telegram;
+		this.email = email;
 		this.metrics = metrics;
 		this.clock = clock;
 	}
@@ -45,9 +49,14 @@ class OutboxSender {
 		sendDue(telegram);
 	}
 
+	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)
+	void sendEmail() {
+		sendDue(email);
+	}
+
 	/** Every channel in turn, for tests. */
 	void sendDue() {
-		List.of(telegram).forEach(this::sendDue);
+		List.of(telegram, email).forEach(this::sendDue);
 	}
 
 	private void sendDue(AlertSender sender) {

@@ -2,11 +2,13 @@ package dev.nightjar.user;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
@@ -15,7 +17,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 /** Writes and sends the emails about an account. Off unless a mail server is set up. */
 @Component
-class AccountMail {
+class AccountMail implements UserEmails {
 
 	private static final Logger log = LoggerFactory.getLogger(AccountMail.class);
 
@@ -23,17 +25,34 @@ class AccountMail {
 
 	private final MailProperties properties;
 
-	AccountMail(ObjectProvider<MailSender> sender, MailProperties properties) {
+	private final JdbcClient jdbc;
+
+	AccountMail(ObjectProvider<MailSender> sender, MailProperties properties, JdbcClient jdbc) {
 		this.sender = sender.getIfAvailable();
 		this.properties = properties;
+		this.jdbc = jdbc;
 		if (this.sender != null && properties.baseUrl() == null) {
 			throw new IllegalStateException(
 					"Set nightjar.mail.base-url to the address users reach the application at, for the links in emails");
 		}
 	}
 
-	boolean enabled() {
+	@Override
+	public boolean enabled() {
 		return sender != null;
+	}
+
+	@Override
+	public boolean send(long userId, String subject, String text) {
+		if (sender == null) {
+			throw new IllegalStateException("No mail server is set up");
+		}
+		Optional<String> to = jdbc.sql("SELECT email FROM users WHERE id = ?").param(userId).query(String.class).optional();
+		if (to.isEmpty()) {
+			return false;
+		}
+		sender.send(message(to.get(), subject, text));
+		return true;
 	}
 
 	/** @return false if the mail server did not take the email */
@@ -74,14 +93,18 @@ class AccountMail {
 			.toUriString();
 	}
 
-	private boolean send(String to, String subject, String text) {
+	private SimpleMailMessage message(String to, String subject, String text) {
 		var message = new SimpleMailMessage();
 		message.setFrom(properties.from());
 		message.setTo(to);
 		message.setSubject(subject);
 		message.setText(text);
+		return message;
+	}
+
+	private boolean send(String to, String subject, String text) {
 		try {
-			sender.send(message);
+			sender.send(message(to, subject, text));
 			return true;
 		}
 		catch (MailException ex) {

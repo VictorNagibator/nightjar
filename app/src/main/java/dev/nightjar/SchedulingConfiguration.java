@@ -19,7 +19,7 @@ class SchedulingConfiguration {
 	@Bean
 	ThreadPoolTaskScheduler taskScheduler() {
 		ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-		scheduler.setPoolSize(4);
+		scheduler.setPoolSize(6);
 		scheduler.setThreadNamePrefix("scheduler-");
 		return scheduler;
 	}

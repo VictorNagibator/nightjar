@@ -1,4 +1,4 @@
-package dev.nightjar.monitor;
+package dev.nightjar.web;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -19,7 +19,7 @@ import jakarta.validation.Payload;
 @Target({ ElementType.FIELD, ElementType.TYPE_USE })
 @Retention(RetentionPolicy.RUNTIME)
 @Constraint(validatedBy = HttpUrl.Validator.class)
-@interface HttpUrl {
+public @interface HttpUrl {
 
 	String message() default "must be an absolute http or https URL without credentials";
 
@@ -27,7 +27,7 @@ import jakarta.validation.Payload;
 
 	Class<? extends Payload>[] payload() default {};
 
-	class Validator implements ConstraintValidator<HttpUrl, String> {
+	final class Validator implements ConstraintValidator<HttpUrl, String> {
 
 		@Override
 		public boolean isValid(String value, ConstraintValidatorContext context) {

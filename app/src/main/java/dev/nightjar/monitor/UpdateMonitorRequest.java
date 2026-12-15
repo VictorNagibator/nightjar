@@ -1,5 +1,6 @@
 package dev.nightjar.monitor;
 
+import dev.nightjar.web.HttpUrl;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

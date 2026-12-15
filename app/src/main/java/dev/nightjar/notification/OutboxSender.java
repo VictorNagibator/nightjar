@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 /**
  * Delivers stored alerts at least once: if the instance dies between sending a message
  * and noting it down, the message is sent again. Each channel has its own job, so that
- * a slow one does not hold up the others.
+ * a slow webhook does not hold up Telegram.
  */
 @Component
 class OutboxSender {
@@ -31,15 +31,18 @@ class OutboxSender {
 
 	private final EmailSender email;
 
+	private final WebhookSender webhook;
+
 	private final NotificationMetrics metrics;
 
 	private final Clock clock;
 
-	OutboxSender(Outbox outbox, TelegramSender telegram, EmailSender email, NotificationMetrics metrics,
-			Clock clock) {
+	OutboxSender(Outbox outbox, TelegramSender telegram, EmailSender email, WebhookSender webhook,
+			NotificationMetrics metrics, Clock clock) {
 		this.outbox = outbox;
 		this.telegram = telegram;
 		this.email = email;
+		this.webhook = webhook;
 		this.metrics = metrics;
 		this.clock = clock;
 	}
@@ -54,9 +57,14 @@ class OutboxSender {
 		sendDue(email);
 	}
 
+	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)
+	void sendWebhooks() {
+		sendDue(webhook);
+	}
+
 	/** Every channel in turn, for tests. */
 	void sendDue() {
-		List.of(telegram, email).forEach(this::sendDue);
+		List.of(telegram, email, webhook).forEach(this::sendDue);
 	}
 
 	private void sendDue(AlertSender sender) {

@@ -6,12 +6,15 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import dev.nightjar.incident.IncidentEvent;
 import dev.nightjar.monitor.MonitorInfo;
 import dev.nightjar.user.UserEmails;
 import dev.nightjar.user.UserTimeZones;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -21,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Alerts are stored in the transaction that changes the incident and sent later, so an
- * alert exists exactly when its incident does, whatever happens to Telegram or the
- * mail server.
+ * alert exists exactly when its incident does, whatever happens to Telegram, the mail
+ * server or a webhook.
  */
 @Component
 class Outbox {
@@ -32,6 +35,8 @@ class Outbox {
 
 	/** In the owner's zone, named: "2026-12-06 14:03:05 (Asia/Novosibirsk)". */
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss '('VV')'");
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private final JdbcClient jdbc;
 
@@ -53,6 +58,7 @@ class Outbox {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void on(IncidentEvent event) {
 		MonitorInfo monitor = event.monitor();
+		Map<String, Object> payload = new LinkedHashMap<>();
 		String type;
 		String message;
 		switch (event) {
@@ -64,20 +70,32 @@ class Outbox {
 						Reason: %s
 						Since: %s""".formatted(monitor.name(), monitor.url(), opened.cause(),
 						TIME.withZone(timeZones.of(monitor.userId())).format(opened.startedAt()));
+				payload.put("startedAt", opened.startedAt().toString());
+				payload.put("cause", opened.cause());
 			}
 			case IncidentEvent.Recovered recovered -> {
 				type = "RECOVERED";
+				Duration downtime = Duration.between(recovered.startedAt(), recovered.resolvedAt());
 				message = """
 						%s is up again
 						%s
-						Downtime: %s""".formatted(monitor.name(), monitor.url(),
-						format(Duration.between(recovered.startedAt(), recovered.resolvedAt())));
+						Downtime: %s""".formatted(monitor.name(), monitor.url(), format(downtime));
+				payload.put("startedAt", recovered.startedAt().toString());
+				payload.put("resolvedAt", recovered.resolvedAt().toString());
+				payload.put("downtimeSeconds", downtime.toSeconds());
 			}
 		}
 		add(event, Channel.TELEGRAM, type, (type.equals("DOWN") ? "🔴 " : "🟢 ") + message);
 		if (emails.enabled()) {
 			add(event, Channel.EMAIL, type, message);
 		}
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("event", WebhookSender.event(type));
+		body.put("incidentId", event.incidentId());
+		body.put("monitor", Map.of("id", monitor.id(), "name", monitor.name(), "url", monitor.url()));
+		body.putAll(payload);
+		body.put("text", message);
+		add(event, Channel.WEBHOOK, type, JSON.writeValueAsString(body));
 	}
 
 	/**
@@ -88,6 +106,7 @@ class Outbox {
 		String settings = switch (channel) {
 			case TELEGRAM -> "telegram_links";
 			case EMAIL -> "email_alerts";
+			case WEBHOOK -> "webhooks";
 		};
 		OffsetDateTime now = now();
 		jdbc.sql("""

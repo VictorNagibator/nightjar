@@ -52,6 +52,60 @@
 		</th:block>
 	</section>
 
+	<section th:fragment="webhook" id="webhook" class="card form">
+		<h2>Webhook</h2>
+		<p class="muted">Nightjar posts JSON to this address when a monitor goes down and when it recovers: for
+			Slack or Discord through a relay, or for your own service. Each request is signed with the secret
+			below; see <a href="https://github.com/VictorNagibator/nightjar/blob/main/docs/alerts.md#webhooks"
+			target="_blank" rel="noopener">the format</a>.</p>
+		<p class="notice" role="status" th:if="${webhookSaved}">Saved.</p>
+		<p class="notice" role="status" th:if="${secretRotated}">New secret made. Requests are signed with it from
+			now on.</p>
+		<p class="alert" role="alert" th:if="${webhookError}" th:text="${webhookError}">Invalid address</p>
+		<th:block th:if="${testResult}">
+			<p class="notice" role="status" th:if="${testResult.delivered()}"
+				th:text="|Test event delivered: the webhook answered ${testResult.status()}.|">Delivered</p>
+			<p class="alert" role="alert" th:unless="${testResult.delivered()}"
+				th:text="|Test event not delivered. ${testResult.error()}.|">Not delivered</p>
+		</th:block>
+		<form class="row" hx-post="/settings/webhook" hx-target="#webhook" hx-swap="outerHTML"
+				hx-disabled-elt="find button">
+			<label class="grow">Address
+				<input name="url" type="url" required maxlength="2048" placeholder="https://example.com/hooks/nightjar"
+					th:value="${enteredUrl != null ? enteredUrl : (webhook != null ? webhook.url() : '')}">
+			</label>
+			<button type="submit" class="primary" th:text="${webhook != null ? 'Save' : 'Add webhook'}">Add
+				webhook</button>
+		</form>
+		<th:block th:if="${webhook}">
+			<div>
+				<span class="hint">Secret</span>
+				<div class="row token-row">
+					<input readonly aria-label="Webhook secret" th:value="${webhook.secret()}" data-copy-source
+						value="njwh_…">
+					<button type="button" data-copy>Copy</button>
+				</div>
+			</div>
+			<p class="muted" th:if="${lastDelivery}">Last alert:
+				<span th:switch="${lastDelivery.status()}">
+					<span th:case="'SENT'" class="status up">delivered</span>
+					<span th:case="'PENDING'" class="status pending">being retried</span>
+					<span th:case="*" class="status down">not delivered</span>
+				</span>,
+				<time th:datetime="${lastDelivery.createdAt()}" th:text="${lastDelivery.createdAt()}">today</time><th:block
+					th:if="${lastDelivery.status() != 'SENT' and lastDelivery.lastError() != null}"
+					th:text="|. ${lastDelivery.lastError()}|">. Refused</th:block>.</p>
+			<div class="row">
+				<button type="button" hx-post="/settings/webhook/test" hx-target="#webhook" hx-swap="outerHTML"
+					hx-disabled-elt="this">Send test event</button>
+				<button type="button" hx-post="/settings/webhook/secret" hx-target="#webhook" hx-swap="outerHTML"
+					hx-confirm="Make a new secret? Your receiver must check signatures with it from now on.">New
+					secret</button>
+				<button type="button" class="danger" hx-post="/settings/webhook/remove" hx-target="#webhook"
+					hx-swap="outerHTML" hx-confirm="Remove the webhook? Alerts stop going to it.">Remove</button>
+			</div>
+		</th:block>
+	</section>
 </main>
 </body>
 </html>

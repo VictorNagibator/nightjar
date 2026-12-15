@@ -28,12 +28,14 @@ main choices are in the [architecture decisions](decisions/README.md).
 | --- | --- |
 | `app` | The web application: pages, API, monitors, incidents, alerts, status pages. Claims due monitors and stores the results. |
 | `checker` | A checker service: takes requests from Kafka, checks the sites and reports back. |
-| `check-engine` | The library both use to check a site: HTTP client, SSRF protection, metrics, message format. |
+| `check-engine` | The library both use to check a site: HTTP client, SSRF protection, metrics, message format. The web application also sends webhooks through its guarded client. |
 
 The component that connects to addresses users choose has no database credentials
 and no other secrets: should someone find a way around the [SSRF
 protection](security.md#protection-against-ssrf), there is little to reach
-([ADR 3](decisions/0003-checkers-have-no-database-access.md)). Checkers scale
+([ADR 3](decisions/0003-checkers-have-no-database-access.md)). Webhooks are the one
+exception, sent by the web application under the same rules
+([ADR 5](decisions/0005-send-webhooks-from-the-application.md)). Checkers scale
 independently of the web application; Kafka spreads requests among them.
 
 Kafka is optional. With `nightjar.checks.transport=local`, the default, the web

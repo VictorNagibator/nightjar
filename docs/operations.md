@@ -63,8 +63,9 @@ takes their maximum, not their sum.
 
 ## Email
 
-With a mail server, new accounts confirm their address and users can reset a
-forgotten password ([details](security.md#email-confirmation-and-password-reset)):
+With a mail server, new accounts confirm their address, users can reset a forgotten
+password ([details](security.md#email-confirmation-and-password-reset)) and turn on
+[alerts by email](alerts.md):
 
 - `SPRING_MAIL_HOST`, `_PORT`, `_USERNAME` and `_PASSWORD`, as for any Spring Boot
   application; `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true` where the server
@@ -75,13 +76,22 @@ forgotten password ([details](security.md#email-confirmation-and-password-reset)
 - `NIGHTJAR_MAIL_FROM`, the sender, `Nightjar <nightjar@localhost>` by default.
 
 Emails go out while the request waits, with 5-second timeouts. If the server does not
-take one, the user can ask again at once. Compose sends them to Mailpit.
+take one, the user can ask again at once. Alerts go out from the outbox instead, and
+are retried. Compose sends them to Mailpit.
 
 ## Telegram
 
 Create a bot with [@BotFather](https://t.me/BotFather) and pass its token as
 `NIGHTJAR_TELEGRAM_TOKEN`. In the `dev` profile it can also be put in
-`~/.config/nightjar/env`. Without a token, alerts are off.
+`~/.config/nightjar/env`. Without a token, Telegram alerts are off.
 
 Telegram allows one receiver per bot: with several instances, set
 `nightjar.telegram.poll-updates=false` on all but one. All of them send alerts.
+
+## Webhooks
+
+Webhooks need no setup: users add them on the Alerts page. They are posted by the web
+application under the same address rules as checks, so it must be able to reach the
+internet. Addresses in private networks are refused unless listed in
+`NIGHTJAR_CHECKER_ALLOWEDNETWORKS` (CIDR, comma-separated), which then applies to both;
+see [Alerts](alerts.md#which-addresses).

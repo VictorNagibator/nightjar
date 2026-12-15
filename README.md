@@ -4,7 +4,7 @@
 
 Uptime monitoring for websites and APIs, named after a bird that is awake while
 everyone else sleeps. Monitors are managed in the browser or through a REST API and
-checked on schedule; outages become incidents and Telegram alerts, and public status
+checked on schedule; outages become incidents and alerts by Telegram, email or webhook, and public status
 pages show uptime to anyone. Each user signs in and sees only their own monitors;
 checks cannot be turned against our own network, and limits keep one account from
 overloading anyone.
@@ -32,8 +32,9 @@ for the pages; Prometheus and Grafana.
 
 - **Scheduled HTTP checks** every minute or more, with timeouts, expected status and
   a history of every result.
-- **Incidents and Telegram alerts:** a monitor goes down after three failures in a
-  row, and its owner hears about it at least once, even if Telegram is down for a while.
+- **Incidents and alerts** by Telegram, email or signed webhook: a monitor goes down
+  after three failures in a row, and its owner hears about it at least once, even if a
+  channel is down for a while.
 - **Honest uptime:** time when nobody was watching, such as pauses or our own downtime,
   counts neither for nor against a site.
 - **Public status pages** with 90 days of daily uptime, cacheable by any proxy or CDN.
@@ -99,7 +100,8 @@ Without Kafka, the application checks the monitors itself.
 | Topic | |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Modules, how checks run, how the pages are built |
-| [Architecture decisions](docs/decisions/README.md) | Why: `SKIP LOCKED` claiming, the alert outbox, checkers without a database, optional Kafka |
+| [Architecture decisions](docs/decisions/README.md) | Why: `SKIP LOCKED` claiming, the alert outbox, checkers without a database, optional Kafka, webhooks from the application |
+| [Alerts](docs/alerts.md) | Telegram, email and webhooks: delivery, the webhook format and its signature |
 | [Outages, uptime and status pages](docs/uptime.md) | What counts as an outage, how uptime is measured, what a status page shows |
 | [Security](docs/security.md) | Sessions and CSRF, SSRF protection, rate limits |
 | [REST API](docs/api.md) | Endpoints, Swagger UI and a curl walkthrough |

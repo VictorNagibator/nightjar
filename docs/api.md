@@ -33,6 +33,13 @@ the operations still need a session.
 | `POST /api/v1/telegram/link` | Create a one-time link that connects a Telegram chat |
 | `GET /api/v1/telegram` | Whether Telegram is connected |
 | `DELETE /api/v1/telegram` | Disconnect Telegram |
+| `GET /api/v1/alerts/email` | Whether this server sends email, and whether alerts go to the account's address |
+| `PUT /api/v1/alerts/email` | Turn email alerts on or off: `enabled` |
+| `GET /api/v1/alerts/webhook` | The webhook's address and secret; 404 if there is none |
+| `PUT /api/v1/alerts/webhook` | Set the webhook's address: `url`. A new webhook gets a secret |
+| `POST /api/v1/alerts/webhook/secret` | Replace the webhook's secret |
+| `POST /api/v1/alerts/webhook/test` | Send a `test` event now and report the answer; once every 10 seconds |
+| `DELETE /api/v1/alerts/webhook` | Remove the webhook |
 
 Errors are returned as problem details (RFC 9457).
 

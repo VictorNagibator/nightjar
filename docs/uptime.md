@@ -13,10 +13,9 @@ page shows.
   timeout. A check that waits too long is skipped without a result (see
   [Security](security.md#limits)).
 - Pausing, resuming or retargeting a monitor cancels its open incident without an alert.
-- Alerts are written to an outbox in the transaction that changes the incident, then
-  sent with retries. Delivery is at least once, and a recovery never overtakes the
-  outage it ends ([ADR 2](decisions/0002-send-alerts-through-an-outbox.md)). Setting
-  up the bot is described in [Running Nightjar](operations.md#telegram).
+- Alerts go by Telegram, email or webhook, through an outbox written in the
+  transaction that changes the incident. Delivery is at least once, and a recovery
+  never overtakes the outage it ends; see [Alerts](alerts.md).
 
 ## Uptime and history
 

@@ -7,8 +7,11 @@ spring:
     virtual:
       enabled: true
   # Account emails go out in the background: let those under way finish on shutdown.
+  # "force": our task scheduler is an Executor too, which would stop Spring Boot from
+  # creating the application's task executor.
   task:
     execution:
+      mode: force
       shutdown:
         await-termination: true
         await-termination-period: 30s

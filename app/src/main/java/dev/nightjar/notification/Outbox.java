@@ -1,5 +1,6 @@
 package dev.nightjar.notification;
 
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,9 +24,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Alerts are stored in the transaction that changes the incident and sent later, so an
- * alert exists exactly when its incident does, whatever happens to Telegram, the mail
- * server or a webhook.
+ * Alerts are stored in the transaction that changes the incident or monitor they are
+ * about and sent later, so an alert exists exactly when its cause does, whatever happens
+ * to Telegram, the mail server or a webhook.
  */
 @Component
 class Outbox {
@@ -85,24 +86,37 @@ class Outbox {
 				payload.put("downtimeSeconds", downtime.toSeconds());
 			}
 		}
-		add(event, Channel.TELEGRAM, type, (type.equals("DOWN") ? "🔴 " : "🟢 ") + message);
+		write(monitor, event.incidentId(), type, (type.equals("DOWN") ? "🔴 " : "🟢 "), message, payload);
+	}
+
+	/**
+	 * Writes the alert for each channel, in the form that the channel takes.
+	 * @param incidentId the incident the alert is about, if any: alerts about one incident
+	 * are sent in order
+	 * @param details the fields of the webhook's JSON that follow the monitor
+	 */
+	private void write(MonitorInfo monitor, Long incidentId, String type, String emoji, String message,
+			Map<String, Object> details) {
+		add(monitor, incidentId, Channel.TELEGRAM, type, emoji + message);
 		if (emails.enabled()) {
-			add(event, Channel.EMAIL, type, message);
+			add(monitor, incidentId, Channel.EMAIL, type, message);
 		}
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("event", WebhookSender.event(type));
-		body.put("incidentId", event.incidentId());
+		if (incidentId != null) {
+			body.put("incidentId", incidentId);
+		}
 		body.put("monitor", Map.of("id", monitor.id(), "name", monitor.name(), "url", monitor.url()));
-		body.putAll(payload);
+		body.putAll(details);
 		body.put("text", message);
-		add(event, Channel.WEBHOOK, type, JSON.writeValueAsString(body));
+		add(monitor, incidentId, Channel.WEBHOOK, type, JSON.writeValueAsString(body));
 	}
 
 	/**
 	 * Only for users who have turned the channel on: they should not get old alerts once
 	 * they do.
 	 */
-	private void add(IncidentEvent event, Channel channel, String type, String text) {
+	private void add(MonitorInfo monitor, Long incidentId, Channel channel, String type, String text) {
 		String settings = switch (channel) {
 			case TELEGRAM -> "telegram_links";
 			case EMAIL -> "email_alerts";
@@ -110,17 +124,24 @@ class Outbox {
 		};
 		OffsetDateTime now = now();
 		jdbc.sql("""
-				INSERT INTO notification_outbox (user_id, incident_id, channel, type, text, next_attempt_at, created_at)
-				SELECT user_id, ?, ?, ?, ?, ?, ? FROM %s WHERE user_id = ?
+				INSERT INTO notification_outbox
+				    (user_id, monitor_id, incident_id, channel, type, text, next_attempt_at, created_at)
+				SELECT user_id, :monitor, :incident, :channel, :type, :text, :now, :now FROM %s WHERE user_id = :user
 				""".formatted(settings))
-			.params(event.incidentId(), channel.name(), type, text, now, now, event.monitor().userId())
+			.param("monitor", monitor.id())
+			.param("incident", incidentId, Types.BIGINT)
+			.param("channel", channel.name())
+			.param("type", type)
+			.param("text", text)
+			.param("now", now)
+			.param("user", monitor.userId())
 			.update();
 	}
 
 	/**
 	 * Takes the channel's next due message and hides it from other senders for the
 	 * duration of the lease. Never overtakes an earlier message about the same incident on
-	 * the same channel.
+	 * the same channel; messages about no incident wait for none.
 	 */
 	@Transactional
 	public Optional<Delivery> claim(Channel channel) {

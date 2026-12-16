@@ -9,6 +9,8 @@ import java.net.Socket;
 import java.net.SocketAddress;
 import java.net.UnknownHostException;
 
+import javax.net.ssl.SSLSocket;
+
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.SchemePortResolver;
 import org.apache.hc.client5.http.impl.io.DefaultHttpClientConnectionOperator;
@@ -23,6 +25,9 @@ import org.apache.hc.core5.http.config.RegistryBuilder;
  * address has a free slot in the limiter. The check happens on the address actually
  * being connected to, after any DNS lookup, so it covers IP literals, every redirect and
  * DNS rebinding alike.
+ * <p>
+ * Its connection manager also records, for the check under way, the certificate of every
+ * server it completes a TLS handshake with.
  */
 final class GuardedSocket extends Socket {
 
@@ -38,7 +43,11 @@ final class GuardedSocket extends Socket {
 		this.limiter = limiter;
 	}
 
-	/** A connection manager that opens every connection through a guarded socket. */
+	/**
+	 * A connection manager that opens every connection through a guarded socket and
+	 * records the certificates of the servers it talks TLS to in
+	 * {@link ServerCertificates#CURRENT}, if bound.
+	 */
 	static PoolingHttpClientConnectionManagerBuilder connectionManager(AddressPolicy policy,
 			ConnectionLimiter limiter) {
 		return new PoolingHttpClientConnectionManagerBuilder() {
@@ -54,10 +63,21 @@ final class GuardedSocket extends Socket {
 					return new GuardedSocket(policy, limiter);
 				}, schemePortResolver, dnsResolver,
 						RegistryBuilder.<TlsSocketStrategy>create()
-							.register(URIScheme.HTTPS.id, tlsSocketStrategy)
+							.register(URIScheme.HTTPS.id, recording(tlsSocketStrategy))
 							.build());
 			}
 
+		};
+	}
+
+	/** The handshake is complete and verified once the strategy returns the socket. */
+	private static TlsSocketStrategy recording(TlsSocketStrategy strategy) {
+		return (socket, target, port, attachment, context) -> {
+			SSLSocket upgraded = strategy.upgrade(socket, target, port, attachment, context);
+			if (ServerCertificates.CURRENT.isBound()) {
+				ServerCertificates.CURRENT.get().record(target, upgraded.getSession());
+			}
+			return upgraded;
 		};
 	}
 

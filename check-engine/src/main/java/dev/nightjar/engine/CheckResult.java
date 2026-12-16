@@ -5,16 +5,25 @@ import java.time.Instant;
 /**
  * @param latencyMs time until the response headers arrived, null without a response
  * @param errorType null if the check succeeded
+ * @param certificate of the HTTPS server that answered, or of the one that expires first
+ * if redirects led through several; null without a response or without TLS, and in
+ * reports of checkers older than this field
  */
-public record CheckResult(Instant checkedAt, boolean success, Integer httpStatus, Integer latencyMs, CheckError errorType) {
+public record CheckResult(Instant checkedAt, boolean success, Integer httpStatus, Integer latencyMs,
+		CheckError errorType, CertificateExpiry certificate) {
 
 	public static CheckResult response(Instant checkedAt, int httpStatus, int latencyMs, boolean expected) {
+		return response(checkedAt, httpStatus, latencyMs, expected, null);
+	}
+
+	public static CheckResult response(Instant checkedAt, int httpStatus, int latencyMs, boolean expected,
+			CertificateExpiry certificate) {
 		return new CheckResult(checkedAt, expected, httpStatus, latencyMs,
-				expected ? null : CheckError.UNEXPECTED_STATUS);
+				expected ? null : CheckError.UNEXPECTED_STATUS, certificate);
 	}
 
 	public static CheckResult failure(Instant checkedAt, CheckError error) {
-		return new CheckResult(checkedAt, false, null, null, error);
+		return new CheckResult(checkedAt, false, null, null, error, null);
 	}
 
 	/** Returns null if the check succeeded. */

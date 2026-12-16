@@ -112,7 +112,8 @@ class CheckHistory {
 			String error = rs.getString("error_type");
 			return new CheckResult(rs.getObject("checked_at", OffsetDateTime.class).toInstant(),
 					rs.getBoolean("success"), rs.getObject("http_status", Integer.class),
-					rs.getObject("latency_ms", Integer.class), error != null ? CheckError.valueOf(error) : null);
+					rs.getObject("latency_ms", Integer.class), error != null ? CheckError.valueOf(error) : null,
+					null);
 		}).list();
 	}
 

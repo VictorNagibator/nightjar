@@ -24,6 +24,8 @@ import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.util.Timeout;
 import org.slf4j.Logger;
@@ -52,21 +54,31 @@ class HttpChecker implements AutoCloseable {
 
 	HttpChecker(DnsResolver dnsResolver, AddressPolicy addressPolicy, int maxConcurrency,
 			int maxConnectionsPerAddress, Clock clock) {
+		this(dnsResolver, addressPolicy, maxConcurrency, maxConnectionsPerAddress, clock, null);
+	}
+
+	/** @param tlsStrategy how to set up TLS, or null for the default: the JDK's trust store */
+	HttpChecker(DnsResolver dnsResolver, AddressPolicy addressPolicy, int maxConcurrency,
+			int maxConnectionsPerAddress, Clock clock, TlsSocketStrategy tlsStrategy) {
 		this.clock = clock;
 		this.connectionLimiter = new ConnectionLimiter(maxConnectionsPerAddress);
 		this.dnsResolver = new OffloadingDnsResolver(dnsResolver, maxConcurrency);
 		// Twice the concurrency, as a cancelled exchange may return its connection late.
 		int connections = 2 * maxConcurrency;
+		PoolingHttpClientConnectionManagerBuilder connectionManager = GuardedSocket
+			.connectionManager(addressPolicy, this.connectionLimiter)
+			.setDnsResolver(this.dnsResolver)
+			.setMaxConnTotal(connections)
+			.setMaxConnPerRoute(connections)
+			.setDefaultConnectionConfig(ConnectionConfig.custom()
+				.setConnectTimeout(SOCKET_TIMEOUT)
+				.setSocketTimeout(SOCKET_TIMEOUT)
+				.build());
+		if (tlsStrategy != null) {
+			connectionManager.setTlsSocketStrategy(tlsStrategy);
+		}
 		this.client = HttpClients.custom()
-			.setConnectionManager(GuardedSocket.connectionManager(addressPolicy, this.connectionLimiter)
-				.setDnsResolver(this.dnsResolver)
-				.setMaxConnTotal(connections)
-				.setMaxConnPerRoute(connections)
-				.setDefaultConnectionConfig(ConnectionConfig.custom()
-					.setConnectTimeout(SOCKET_TIMEOUT)
-					.setSocketTimeout(SOCKET_TIMEOUT)
-					.build())
-				.build())
+			.setConnectionManager(connectionManager.build())
 			// Every check must prove that a new connection can be opened.
 			.setConnectionReuseStrategy((request, response, context) -> false)
 			.setUserAgent("uptime-monitor/1.0")
@@ -102,10 +114,11 @@ class HttpChecker implements AutoCloseable {
 		long start = System.nanoTime();
 		long timeout = TimeUnit.MILLISECONDS.toNanos(target.timeoutMs());
 		ConnectionWait wait = new ConnectionWait();
+		ServerCertificates certificates = new ServerCertificates();
 		// Socket timeouts restart with every byte, so the whole exchange gets a deadline.
-		Future<CheckResult> exchange = exchanges
-			.submit(() -> ScopedValue.where(ConnectionWait.CURRENT, wait)
-				.call(() -> exchange(request, target, checkedAt, wait)));
+		Future<CheckResult> exchange = exchanges.submit(() -> ScopedValue.where(ConnectionWait.CURRENT, wait)
+			.where(ServerCertificates.CURRENT, certificates)
+			.call(() -> exchange(request, target, checkedAt, wait, certificates)));
 		try {
 			long deadline = start + timeout;
 			while (true) {
@@ -138,14 +151,15 @@ class HttpChecker implements AutoCloseable {
 	}
 
 	private CheckResult exchange(HttpUriRequestBase request, CheckRequest target, Instant checkedAt,
-			ConnectionWait wait) throws IOException {
+			ConnectionWait wait, ServerCertificates certificates) throws IOException {
 		long start = System.nanoTime();
 		ClassicHttpResponse response = client.executeOpen(null, request, null);
 		try {
 			long elapsed = System.nanoTime() - start - wait.waitedNanos();
 			int latencyMs = (int) TimeUnit.NANOSECONDS.toMillis(Math.max(0, elapsed));
 			int status = response.getCode();
-			return CheckResult.response(checkedAt, status, latencyMs, status == target.expectedStatus());
+			return CheckResult.response(checkedAt, status, latencyMs, status == target.expectedStatus(),
+					certificates.first());
 		}
 		finally {
 			// Closing alone would first read the rest of the body, however long it is.

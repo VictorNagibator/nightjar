@@ -166,7 +166,7 @@ class CheckerIntegrationTests {
 		long id = insertMonitor("https://example.com", "now() - interval '1 second'");
 		jdbc.sql("UPDATE monitors SET interval_sec = 3600 WHERE id = ?").param(id).update();
 		CheckTarget target = monitors.claimDue(1).getFirst();
-		history.record(target, new CheckResult(Instant.now().minusSeconds(60), true, 200, 50, null));
+		history.record(target, CheckResult.response(Instant.now().minusSeconds(60), 200, 50, true));
 
 		mvc.perform(post("/monitors/{id}/pause", id).with(xsrf())).andExpect(status().isNoContent());
 

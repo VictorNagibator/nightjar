@@ -1,12 +1,16 @@
 package dev.nightjar.engine;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.UnknownHostException;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -17,9 +21,16 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
+
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +47,8 @@ class HttpCheckerTests {
 
 	private static final InetAddress LOOPBACK = InetAddress.getLoopbackAddress();
 
+	private static final char[] KEY_STORE_PASSWORD = "changeit".toCharArray();
+
 	private final CountDownLatch testFinished = new CountDownLatch(1);
 
 	/** Test servers listen on loopback, which checks may not reach by default. */
@@ -46,7 +59,7 @@ class HttpCheckerTests {
 		@Override
 		public InetAddress[] resolve(String host) throws UnknownHostException {
 			return switch (host) {
-				case "site.test" -> new InetAddress[] { LOOPBACK };
+				case "site.test", "other.test" -> new InetAddress[] { LOOPBACK };
 				case "intranet.test" -> new InetAddress[] { InetAddress.getByName("10.0.0.1") };
 				case "unknown.test" -> throw new UnknownHostException(host);
 				case "slow-dns.test" -> {
@@ -251,6 +264,113 @@ class HttpCheckerTests {
 		assertThat(checkUrl(url, 500).errorType()).isEqualTo(CheckError.TIMEOUT);
 		assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofMillis(450),
 				Duration.ofSeconds(5));
+	}
+
+	@Test
+	void reportsNoCertificateWithoutTls() throws Exception {
+		assertThat(check("/ok", 200).certificate()).isNull();
+	}
+
+	@Test
+	void reportsTheCertificateOfTheServer() throws Exception {
+		KeyStore site = keyStore("site");
+		HttpsServer https = httpsServer(site, 200, null);
+		try (HttpChecker tlsChecker = tlsChecker(site)) {
+			String url = "https://site.test:" + https.getAddress().getPort() + "/";
+
+			CheckResult result = tlsChecker.check(new CheckRequest(1, url, "GET", 5_000, 200)).orElseThrow();
+
+			assertThat(result.success()).isTrue();
+			assertThat(result.certificate()).isEqualTo(expiry("site.test", site));
+		}
+		finally {
+			https.stop(0);
+		}
+	}
+
+	@Test
+	void reportsTheCertificateAlsoOnUnexpectedStatus() throws Exception {
+		KeyStore site = keyStore("site");
+		HttpsServer https = httpsServer(site, 503, null);
+		try (HttpChecker tlsChecker = tlsChecker(site)) {
+			String url = "https://site.test:" + https.getAddress().getPort() + "/";
+
+			CheckResult result = tlsChecker.check(new CheckRequest(1, url, "GET", 5_000, 200)).orElseThrow();
+
+			assertThat(result.errorType()).isEqualTo(CheckError.UNEXPECTED_STATUS);
+			assertThat(result.certificate()).isEqualTo(expiry("site.test", site));
+		}
+		finally {
+			https.stop(0);
+		}
+	}
+
+	@Test
+	void reportsTheCertificateThatExpiresFirstAcrossRedirects() throws Exception {
+		KeyStore site = keyStore("site");
+		KeyStore other = keyStore("other");
+		HttpsServer target = httpsServer(site, 200, null);
+		HttpsServer start = httpsServer(other, 302, "https://site.test:" + target.getAddress().getPort() + "/");
+		try (HttpChecker tlsChecker = tlsChecker(site, other)) {
+			String url = "https://other.test:" + start.getAddress().getPort() + "/";
+
+			CheckResult result = tlsChecker.check(new CheckRequest(1, url, "GET", 5_000, 200)).orElseThrow();
+
+			assertThat(result.success()).isTrue();
+			// The test certificate of other.test, met first, expires long before that of site.test.
+			assertThat(result.certificate()).isEqualTo(expiry("other.test", other));
+		}
+		finally {
+			start.stop(0);
+			target.stop(0);
+		}
+	}
+
+	private HttpChecker tlsChecker(KeyStore... trusted) throws Exception {
+		KeyStore trustStore = KeyStore.getInstance("PKCS12");
+		trustStore.load(null, null);
+		for (KeyStore store : trusted) {
+			String alias = store.aliases().nextElement();
+			trustStore.setCertificateEntry(alias, store.getCertificate(alias));
+		}
+		TrustManagerFactory trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+		trust.init(trustStore);
+		SSLContext context = SSLContext.getInstance("TLS");
+		context.init(null, trust.getTrustManagers(), null);
+		return new HttpChecker(resolver, LOOPBACK_ALLOWED, 4, 1, Clock.systemUTC(),
+				new DefaultClientTlsStrategy(context));
+	}
+
+	private static HttpsServer httpsServer(KeyStore keyStore, int status, String location) throws Exception {
+		KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+		keys.init(keyStore, KEY_STORE_PASSWORD);
+		SSLContext context = SSLContext.getInstance("TLS");
+		context.init(keys.getKeyManagers(), null, null);
+		HttpsServer https = HttpsServer.create(new InetSocketAddress(LOOPBACK, 0), 0);
+		https.setHttpsConfigurator(new HttpsConfigurator(context));
+		https.createContext("/", exchange -> {
+			if (location != null) {
+				exchange.getResponseHeaders().add("Location", location);
+			}
+			exchange.sendResponseHeaders(status, -1);
+			exchange.close();
+		});
+		https.start();
+		return https;
+	}
+
+	/** Self-signed test certificates made with keytool, for site.test and other.test. */
+	private static KeyStore keyStore(String name) throws IOException, GeneralSecurityException {
+		KeyStore keyStore = KeyStore.getInstance("PKCS12");
+		try (InputStream in = HttpCheckerTests.class.getResourceAsStream("/tls/" + name + ".p12")) {
+			keyStore.load(in, KEY_STORE_PASSWORD);
+		}
+		return keyStore;
+	}
+
+	private static CertificateExpiry expiry(String host, KeyStore keyStore) throws GeneralSecurityException {
+		X509Certificate certificate = (X509Certificate) keyStore.getCertificate(keyStore.aliases().nextElement());
+		return new CertificateExpiry(host, certificate.getNotAfter().toInstant());
 	}
 
 	private CheckResult check(String path, int expectedStatus) throws InterruptedException {

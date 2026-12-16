@@ -10,7 +10,7 @@ import java.util.TreeSet;
  * @param certificateExpiring whether its owner was warned that it expires soon
  */
 record MonitorView(long id, String name, String url, CheckMethod method, int intervalSec, int timeoutMs,
-		int expectedStatus, boolean enabled, String statusClass, String statusLabel, TlsCertificate certificate,
+		int expectedStatus, String expectedText, String forbiddenText, boolean enabled, String statusClass, String statusLabel, TlsCertificate certificate,
 		boolean certificateExpiring) {
 
 	/** Offered in the interval select; a monitor's own value is added if it is not among them. */
@@ -32,7 +32,8 @@ record MonitorView(long id, String name, String url, CheckMethod method, int int
 			};
 		}
 		return new MonitorView(monitor.getId(), monitor.getName(), monitor.getUrl(), monitor.getMethod(),
-				monitor.getIntervalSec(), monitor.getTimeoutMs(), monitor.getExpectedStatus(), monitor.isEnabled(),
+				monitor.getIntervalSec(), monitor.getTimeoutMs(), monitor.getExpectedStatus(),
+				monitor.getExpectedText(), monitor.getForbiddenText(), monitor.isEnabled(),
 				statusClass, statusLabel, monitor.getCertificate(), monitor.isCertificateExpiring());
 	}
 

@@ -46,6 +46,10 @@ class Monitor {
 
 	private int expectedStatus;
 
+	private String expectedText;
+
+	private String forbiddenText;
+
 	private boolean enabled;
 
 	@Enumerated(EnumType.STRING)
@@ -83,8 +87,7 @@ class Monitor {
 	 * are stale after a pause, so in both cases the monitor starts over as pending.
 	 */
 	Optional<MonitorEvent> update(MonitorSettings settings, Instant now) {
-		boolean targetChanged = !url.equals(settings.url()) || method != settings.method()
-				|| expectedStatus != settings.expectedStatus();
+		boolean targetChanged = !target().describes(settings);
 		boolean pausedOrResumed = enabled != settings.enabled();
 		boolean intervalChanged = intervalSec != settings.intervalSec();
 		if (!url.equals(settings.url())) {
@@ -110,8 +113,7 @@ class Monitor {
 
 	/** Whether the monitor still checks what the target describes. */
 	boolean matches(CheckTarget target) {
-		return enabled && url.equals(target.url()) && method == target.method()
-				&& expectedStatus == target.expectedStatus();
+		return enabled && target.describes(settings());
 	}
 
 	/**
@@ -193,7 +195,14 @@ class Monitor {
 	}
 
 	MonitorSettings settings() {
-		return new MonitorSettings(name, url, method, intervalSec, timeoutMs, expectedStatus, enabled);
+		return new MonitorSettings(name, url, method, intervalSec, timeoutMs, expectedStatus, expectedText,
+				forbiddenText, enabled);
+	}
+
+	/** What the monitor checks now. */
+	private CheckTarget target() {
+		return new CheckTarget(id != null ? id : 0, url, method, timeoutMs, expectedStatus, expectedText,
+				forbiddenText);
 	}
 
 	private MonitorInfo info() {
@@ -207,6 +216,8 @@ class Monitor {
 		this.intervalSec = settings.intervalSec();
 		this.timeoutMs = settings.timeoutMs();
 		this.expectedStatus = settings.expectedStatus();
+		this.expectedText = settings.expectedText();
+		this.forbiddenText = settings.forbiddenText();
 		this.enabled = settings.enabled();
 		this.updatedAt = now;
 	}
@@ -244,6 +255,14 @@ class Monitor {
 
 	int getExpectedStatus() {
 		return expectedStatus;
+	}
+
+	String getExpectedText() {
+		return expectedText;
+	}
+
+	String getForbiddenText() {
+		return forbiddenText;
 	}
 
 	boolean isEnabled() {

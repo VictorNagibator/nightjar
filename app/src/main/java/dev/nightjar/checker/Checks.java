@@ -14,12 +14,12 @@ final class Checks {
 
 	static CheckRequest request(CheckTarget target, Instant deadline) {
 		return new CheckRequest(target.monitorId(), target.url(), target.method().name(), target.timeoutMs(),
-				target.expectedStatus(), deadline);
+				target.expectedStatus(), target.expectedText(), target.forbiddenText(), deadline);
 	}
 
 	static CheckTarget target(CheckRequest request) {
 		return new CheckTarget(request.monitorId(), request.url(), CheckMethod.valueOf(request.method()),
-				request.timeoutMs(), request.expectedStatus());
+				request.timeoutMs(), request.expectedStatus(), request.expectedText(), request.forbiddenText());
 	}
 
 }

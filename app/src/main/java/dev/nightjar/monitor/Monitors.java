@@ -58,7 +58,8 @@ public class Monitors {
 				SET next_check_at = :now + m.interval_sec * interval '1 second'
 				FROM due
 				WHERE m.id = due.id
-				RETURNING m.id AS monitor_id, m.url, m.method, m.timeout_ms, m.expected_status
+				RETURNING m.id AS monitor_id, m.url, m.method, m.timeout_ms, m.expected_status, m.expected_text,
+				    m.forbidden_text
 				""")
 			.param("now", OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
 			.param("limit", limit)

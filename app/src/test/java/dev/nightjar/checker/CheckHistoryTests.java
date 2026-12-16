@@ -54,7 +54,7 @@ class CheckHistoryTests {
 			.params(currentUser.id(), OffsetDateTime.parse("2026-01-01T00:01:00Z"))
 			.query(Long.class)
 			.single();
-		target = new CheckTarget(id, "https://example.com", CheckMethod.GET, 10_000, 200);
+		target = new CheckTarget(id, "https://example.com", CheckMethod.GET, 10_000, 200, null, null);
 	}
 
 	@Test

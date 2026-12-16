@@ -114,6 +114,7 @@ input[aria-invalid="true"] { border-color: var(--critical); }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .9rem; }
 .form-grid .wide { grid-column: 1 / -1; }
 .form-grid.main { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.form-grid.texts { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 fieldset { border: 0; margin: 0; padding: 0; }
 
 button {

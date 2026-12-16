@@ -56,7 +56,7 @@ class MonitorLimitTests {
 			start.await();
 			try {
 				service.create(userId, new MonitorSettings("Race", "https://example.com", CheckMethod.GET, 60, 10_000,
-						200, true));
+						200, null, null, true));
 				return true;
 			}
 			catch (MonitorLimitExceededException ex) {

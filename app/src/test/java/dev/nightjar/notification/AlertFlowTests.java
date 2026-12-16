@@ -87,7 +87,7 @@ class AlertFlowTests {
 			.param(currentUser.id())
 			.query(Long.class)
 			.single();
-		target = new CheckTarget(id, "https://example.com", CheckMethod.GET, 10_000, 200);
+		target = new CheckTarget(id, "https://example.com", CheckMethod.GET, 10_000, 200, null, null);
 	}
 
 	/** Runs after the test's security context is cleared, so it cannot ask for the current user. */

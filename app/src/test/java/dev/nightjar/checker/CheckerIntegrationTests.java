@@ -120,6 +120,33 @@ class CheckerIntegrationTests {
 	}
 
 	@Test
+	void checksTheTextsOfTheResponse() throws Exception {
+		HttpServer server = startServer();
+		try {
+			long id = insertMonitor("http://127.0.0.1:" + server.getAddress().getPort(), "now() - interval '1 second'");
+			jdbc.sql("UPDATE monitors SET expected_text = 'Welcome', forbidden_text = 'Error' WHERE id = ?")
+				.param(id)
+				.update();
+
+			assertThat(monitors.claimDue(1).getFirst())
+				.extracting(CheckTarget::expectedText, CheckTarget::forbiddenText)
+				.containsExactly("Welcome", "Error");
+			jdbc.sql("UPDATE monitors SET next_check_at = now() - interval '1 second' WHERE id = ?").param(id).update();
+
+			scheduler.poll();
+
+			await().atMost(Duration.ofSeconds(10)).until(() -> countResults(id) == 1);
+			mvc.perform(get("/api/v1/monitors/{id}/checks", id))
+				.andExpect(jsonPath("$.checks[0].success").value(false))
+				.andExpect(jsonPath("$.checks[0].httpStatus").value(200))
+				.andExpect(jsonPath("$.checks[0].errorType").value("TEXT_MISSING"));
+		}
+		finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
 	void discardsResultIfMonitorChangedMeanwhile() {
 		long id = insertMonitor("https://example.com", "now() - interval '1 second'");
 		CheckTarget target = monitors.claimDue(1).getFirst();

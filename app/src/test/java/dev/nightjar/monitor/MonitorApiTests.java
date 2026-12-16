@@ -113,6 +113,43 @@ class MonitorApiTests {
 	}
 
 	@Test
+	void keepsTheTextsToCheck() throws Exception {
+		String location = mvc.perform(post("/api/v1/monitors").with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"name": "Shop", "url": "https://example.com", "expectedText": "Add to cart",
+						 "forbiddenText": "Out of order"}"""))
+			.andExpect(status().isCreated())
+			.andReturn()
+			.getResponse()
+			.getHeader("Location");
+
+		mvc.perform(get(location))
+			.andExpect(jsonPath("$.expectedText").value("Add to cart"))
+			.andExpect(jsonPath("$.forbiddenText").value("Out of order"));
+
+		// A replacement without them no longer checks them.
+		mvc.perform(put(location).with(xsrf()).contentType(MediaType.APPLICATION_JSON).content("""
+				{"name": "Shop", "url": "https://example.com", "method": "GET", "intervalSec": 60,
+				 "timeoutMs": 10000, "expectedStatus": 200, "expectedText": "", "enabled": true}"""))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.expectedText").doesNotExist())
+			.andExpect(jsonPath("$.forbiddenText").doesNotExist());
+	}
+
+	@Test
+	void refusesTextsThatCannotBeChecked() throws Exception {
+		mvc.perform(post("/api/v1/monitors").with(xsrf()).contentType(MediaType.APPLICATION_JSON).content("""
+				{"name": "Shop", "url": "https://example.com", "method": "HEAD", "expectedText": "Welcome"}"""))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[*].field").value(hasItem("textCheckable")));
+		mvc.perform(post("/api/v1/monitors").with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\": \"Shop\", \"url\": \"https://example.com\", \"forbiddenText\": \""
+						+ "x".repeat(201) + "\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[*].field").value(hasItem("forbiddenText")));
+	}
+
+	@Test
 	void updateRequiresEveryField() throws Exception {
 		mvc.perform(put(create()).with(xsrf()).contentType(MediaType.APPLICATION_JSON).content(MINIMAL))
 			.andExpect(status().isBadRequest())

@@ -35,6 +35,42 @@ class MonitorTests {
 	}
 
 	@Test
+	void startsOverWhenTheTextsChange() {
+		Monitor monitor = checkedMonitor(true);
+
+		monitor.update(texts("Welcome", null), NOW);
+		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.PENDING);
+
+		ReflectionTestUtils.setField(monitor, "status", MonitorStatus.UP);
+		monitor.update(texts("Welcome", "Error"), NOW);
+		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.PENDING);
+	}
+
+	@Test
+	void treatsBlankTextsAsNone() {
+		Monitor monitor = checkedMonitor(true);
+
+		monitor.update(texts(" ", ""), NOW);
+
+		assertThat(monitor.getExpectedText()).isNull();
+		assertThat(monitor.getForbiddenText()).isNull();
+		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.UP);
+	}
+
+	@Test
+	void ignoresResultsOfChecksForOtherTexts() {
+		Monitor monitor = new Monitor(1, texts("Welcome", null), CREATED);
+		ReflectionTestUtils.setField(monitor, "id", 1L);
+
+		assertThat(monitor.matches(new CheckTarget(1, "https://example.com", CheckMethod.GET, 10_000, 200,
+				"Welcome", null))).isTrue();
+		assertThat(monitor.matches(new CheckTarget(1, "https://example.com", CheckMethod.GET, 10_000, 200,
+				null, null))).isFalse();
+		assertThat(monitor.matches(new CheckTarget(1, "https://example.com", CheckMethod.GET, 10_000, 200,
+				"Welcome", "Error"))).isFalse();
+	}
+
+	@Test
 	void startsOverWhenResumed() {
 		Monitor monitor = checkedMonitor(false);
 
@@ -201,8 +237,13 @@ class MonitorTests {
 		return monitor;
 	}
 
+	private static MonitorSettings texts(String expectedText, String forbiddenText) {
+		return new MonitorSettings("Example", "https://example.com", CheckMethod.GET, 3_600, 10_000, 200,
+				expectedText, forbiddenText, true);
+	}
+
 	private static MonitorSettings settings(String url, int intervalSec, boolean enabled) {
-		return new MonitorSettings("Example", url, CheckMethod.GET, intervalSec, 10_000, 200, enabled);
+		return new MonitorSettings("Example", url, CheckMethod.GET, intervalSec, 10_000, 200, null, null, enabled);
 	}
 
 }

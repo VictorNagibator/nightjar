@@ -103,6 +103,44 @@ class PageTests {
 	}
 
 	@Test
+	void setsTheTextsToCheckFromTheForms() throws Exception {
+		mvc.perform(htmx(post("/monitors")).with(xsrf())
+			.param("name", "Docs")
+			.param("url", "https://example.org")
+			.param("method", "HEAD")
+			.param("expectedText", "Welcome"))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(containsString("A HEAD response has no body")));
+
+		mvc.perform(htmx(post("/monitors")).with(xsrf())
+			.param("name", "Docs")
+			.param("url", "https://example.org")
+			.param("expectedText", "Welcome")
+			.param("forbiddenText", ""))
+			.andExpect(status().isOk());
+		long id = jdbc.sql("SELECT id FROM monitors WHERE name = 'Docs'").query(Long.class).single();
+		assertThat(jdbc.sql("SELECT forbidden_text FROM monitors WHERE id = ?").param(id).query(String.class).list())
+			.containsExactly((String) null);
+
+		mvc.perform(get("/monitors/{id}", id))
+			.andExpect(content().string(containsString("value=\"Welcome\"")));
+		mvc.perform(htmx(post("/monitors/{id}", id)).with(xsrf())
+			.param("name", "Docs")
+			.param("url", "https://example.org")
+			.param("method", "GET")
+			.param("intervalSec", "60")
+			.param("timeoutMs", "10000")
+			.param("expectedStatus", "200")
+			.param("expectedText", "")
+			.param("forbiddenText", "Error")
+			.param("enabled", "true"))
+			.andExpect(status().isOk());
+		mvc.perform(get("/monitors/{id}", id))
+			.andExpect(content().string(allOf(containsString("value=\"Error\""),
+					not(containsString("value=\"Welcome\"")))));
+	}
+
+	@Test
 	void showsAMonitor() throws Exception {
 		mvc.perform(get("/monitors/{id}", monitor))
 			.andExpect(status().isOk())

@@ -49,7 +49,7 @@
 
 	<section class="card">
 		<h2>Settings</h2>
-		<p class="muted">Changing the address, method or expected status starts the history of the monitor over.</p>
+		<p class="muted">Changing what is checked (address, method, expected status or texts) starts the history of the monitor over.</p>
 		<form th:fragment="settings-form" class="form" hx-swap="outerHTML" hx-disabled-elt="find button"
 				th:attr="hx-post=|/monitors/${monitor.id()}|"
 				th:with="values=${form != null ? form : monitor},
@@ -88,10 +88,21 @@
 						th:value="${values.expectedStatus()}">
 				</label>
 			</div>
+			<div class="form-grid texts">
+				<label>Response contains
+					<input name="expectedText" maxlength="200" placeholder="Optional"
+						th:value="${values.expectedText()}">
+				</label>
+				<label>Response does not contain
+					<input name="forbiddenText" maxlength="200" placeholder="Optional"
+						th:value="${values.forbiddenText()}">
+				</label>
+			</div>
+			<p class="hint muted">Texts are case-sensitive and searched in the first megabyte of the response; GET only.</p>
 			<p class="field-error" th:if="${nameError}" th:text="|Name: ${nameError}|">Name: required</p>
 			<p class="field-error" th:if="${urlError}" th:text="|URL: ${urlError}|">URL: invalid</p>
 			<p class="field-error" th:each="error : ${errors}" th:unless="${error.key == 'name' or error.key == 'url'}"
-				th:text="|${error.key}: ${error.value}|">timeoutMs: too low</p>
+				th:text="${error.key == 'textCheckable' ? error.value : error.key + ': ' + error.value}">timeoutMs: too low</p>
 			<div><button type="submit" class="primary">Save</button></div>
 		</form>
 	</section>

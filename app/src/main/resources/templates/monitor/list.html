@@ -51,7 +51,20 @@
 						<input name="expectedStatus" type="number" min="100" max="599" value="200">
 					</label>
 				</div>
+				<div class="form-grid texts">
+					<label>Response contains
+						<input name="expectedText" maxlength="200" placeholder="Welcome"
+							th:value="${form != null ? form.expectedText() : ''}">
+					</label>
+					<label>Response does not contain
+						<input name="forbiddenText" maxlength="200" placeholder="Error"
+							th:value="${form != null ? form.forbiddenText() : ''}">
+					</label>
+				</div>
+				<p class="hint muted">Optional texts, case-sensitive, searched in the first megabyte of the response.</p>
 			</details>
+			<p class="field-error" th:each="error : ${errors}" th:unless="${error.key == 'name' or error.key == 'url'}"
+				th:text="${error.key == 'textCheckable' ? error.value : error.key + ': ' + error.value}">timeoutMs: too low</p>
 			<div><button type="submit" class="primary">Add monitor</button></div>
 		</form>
 	</section>

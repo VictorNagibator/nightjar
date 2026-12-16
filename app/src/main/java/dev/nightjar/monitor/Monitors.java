@@ -78,7 +78,8 @@ public class Monitors {
 
 	/**
 	 * Applies the result of a check to the monitor and publishes a {@link MonitorEvent} if
-	 * it went down or recovered. The row stays locked until the transaction ends.
+	 * it went down or recovered, or if its certificate is about to expire. The row stays
+	 * locked until the transaction ends.
 	 * @return when the monitor is due to be checked next, or empty if it was deleted,
 	 * paused or pointed elsewhere since it was claimed, in which case the result is
 	 * meaningless
@@ -89,7 +90,7 @@ public class Monitors {
 		if (monitor == null || !monitor.matches(target)) {
 			return Optional.empty();
 		}
-		monitor.recordCheck(outcome, clock.instant()).ifPresent(events::publishEvent);
+		monitor.recordCheck(outcome, clock.instant()).forEach(events::publishEvent);
 		return Optional.of(monitor.getNextCheckAt());
 	}
 

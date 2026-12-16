@@ -1,7 +1,10 @@
 package dev.nightjar.monitor;
 
+import java.time.OffsetDateTime;
+
 import dev.nightjar.TestcontainersConfiguration;
 import dev.nightjar.user.WithUser;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -16,6 +19,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static dev.nightjar.Xsrf.xsrf;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -45,6 +50,9 @@ class MonitorApiTests {
 	@Autowired
 	JdbcClient jdbc;
 
+	@Autowired
+	EntityManager entityManager;
+
 	@Test
 	void createsWithDefaultsAndReadsBack() throws Exception {
 		String location = create();
@@ -57,7 +65,27 @@ class MonitorApiTests {
 			.andExpect(jsonPath("$.timeoutMs").value(10_000))
 			.andExpect(jsonPath("$.expectedStatus").value(200))
 			.andExpect(jsonPath("$.enabled").value(true))
-			.andExpect(jsonPath("$.status").value("PENDING"));
+			.andExpect(jsonPath("$.status").value("PENDING"))
+			.andExpect(jsonPath("$.certificate").doesNotExist());
+	}
+
+	@Test
+	void showsTheCertificateOfTheSite() throws Exception {
+		String location = create();
+		jdbc.sql("""
+				UPDATE monitors SET certificate_host = 'example.com', certificate_expires_at = ?,
+				    certificate_warned_days = 14
+				WHERE id = ?""").params(OffsetDateTime.parse("2027-01-31T12:00:00Z"), idOf(location)).update();
+		// Otherwise the monitor would be read as created, from the persistence context.
+		entityManager.clear();
+
+		mvc.perform(get(location))
+			.andExpect(jsonPath("$.certificate.host").value("example.com"))
+			.andExpect(jsonPath("$.certificate.expiresAt").value("2027-01-31T12:00:00Z"));
+		mvc.perform(get("/monitors/{id}", idOf(location)))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("class=\"url certificate expiring\""),
+					containsString("datetime=\"2027-01-31T12:00:00Z\""))));
 	}
 
 	@Test

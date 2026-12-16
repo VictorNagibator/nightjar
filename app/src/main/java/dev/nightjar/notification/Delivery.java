@@ -4,7 +4,7 @@ import java.time.Instant;
 
 /**
  * An alert taken from the outbox for delivery.
- * @param type DOWN or RECOVERED
+ * @param type DOWN, RECOVERED or CERTIFICATE
  * @param text written for the channel: a message, or JSON for a webhook
  * @param attempts including this one
  */

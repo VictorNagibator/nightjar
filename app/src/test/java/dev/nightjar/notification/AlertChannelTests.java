@@ -3,6 +3,7 @@ package dev.nightjar.notification;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,7 @@ import dev.nightjar.monitor.CheckMethod;
 import dev.nightjar.monitor.CheckOutcome;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.monitor.Monitors;
+import dev.nightjar.monitor.TlsCertificate;
 import dev.nightjar.user.CurrentUser;
 import dev.nightjar.user.WithUser;
 import org.junit.jupiter.api.AfterEach;
@@ -223,6 +225,45 @@ class AlertChannelTests {
 	}
 
 	@Test
+	void warnsOfAnExpiringCertificateOnEveryChannel() throws Exception {
+		mvc.perform(put("/api/v1/alerts/email").with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"enabled\": true}")).andExpect(status().isOk());
+		setWebhook(url("/hook")).andExpect(status().isOk());
+		Instant expiresAt = START.plus(Duration.ofDays(10)).plusSeconds(3_600);
+
+		recordAnswer(0, new TlsCertificate("shop.example.com", expiresAt));
+		recordAnswer(60, new TlsCertificate("shop.example.com", expiresAt));
+		sender.sendDue();
+
+		assertThat(mail.sent).singleElement().satisfies(message -> {
+			assertThat(message.getSubject()).isEqualTo("Shop: TLS certificate expires in 10 days");
+			assertThat(message.getText()).contains("https://example.com", "Host: shop.example.com",
+					"Expires: 2026-01-11 01:00:00 (UTC)");
+		});
+		assertThat(received).singleElement().satisfies(request -> {
+			assertThat(request.headers()).containsEntry("X-nightjar-event", "certificate.expiring");
+			JsonNode event = JSON.readTree(request.body());
+			assertThat(event.has("incidentId")).isFalse();
+			assertThat(event.get("monitor").get("id").asLong()).isEqualTo(target.monitorId());
+			assertThat(event.get("certificate").get("host").asString()).isEqualTo("shop.example.com");
+			assertThat(event.get("certificate").get("expiresAt").asString()).isEqualTo("2026-01-11T01:00:00Z");
+			assertThat(event.get("daysLeft").asLong()).isEqualTo(10);
+		});
+		assertThat(statusAndError()).containsOnly("SENT null");
+	}
+
+	@Test
+	void dropsQueuedAlertsOfADeletedMonitor() {
+		jdbc.sql("INSERT INTO email_alerts (user_id, enabled_at) VALUES (?, now())").param(currentUser.id()).update();
+		recordAnswer(0, new TlsCertificate("shop.example.com", START.plus(Duration.ofDays(2))));
+
+		jdbc.sql("DELETE FROM monitors WHERE id = ?").param(target.monitorId()).update();
+
+		assertThat(jdbc.sql("SELECT count(*) FROM notification_outbox").query(Long.class).single()).isZero();
+	}
+
+	@Test
 	void retriesAWebhookThatFailsAndGivesUpOnOneThatRefuses() throws Exception {
 		setWebhook(url("/hook"));
 		answer = 503;
@@ -338,6 +379,12 @@ class AlertChannelTests {
 	private void record(int second, String failure) {
 		transaction.executeWithoutResult(_ -> assertThat(
 				monitors.recordOutcome(target, new CheckOutcome(START.plusSeconds(second), failure)))
+			.isPresent());
+	}
+
+	private void recordAnswer(int second, TlsCertificate certificate) {
+		transaction.executeWithoutResult(_ -> assertThat(monitors.recordOutcome(target,
+				new CheckOutcome(START.plusSeconds(second), null, true, certificate)))
 			.isPresent());
 	}
 

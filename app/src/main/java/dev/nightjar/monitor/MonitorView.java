@@ -4,9 +4,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.TreeSet;
 
-/** A monitor as the pages show it. */
+/**
+ * A monitor as the pages show it.
+ * @param certificate null unless the site answered over TLS
+ * @param certificateExpiring whether its owner was warned that it expires soon
+ */
 record MonitorView(long id, String name, String url, CheckMethod method, int intervalSec, int timeoutMs,
-		int expectedStatus, boolean enabled, String statusClass, String statusLabel) {
+		int expectedStatus, boolean enabled, String statusClass, String statusLabel, TlsCertificate certificate,
+		boolean certificateExpiring) {
 
 	/** Offered in the interval select; a monitor's own value is added if it is not among them. */
 	private static final List<Integer> INTERVALS = List.of(60, 120, 300, 600, 900, 1800, 3600, 21600, 43200, 86400);
@@ -28,7 +33,7 @@ record MonitorView(long id, String name, String url, CheckMethod method, int int
 		}
 		return new MonitorView(monitor.getId(), monitor.getName(), monitor.getUrl(), monitor.getMethod(),
 				monitor.getIntervalSec(), monitor.getTimeoutMs(), monitor.getExpectedStatus(), monitor.isEnabled(),
-				statusClass, statusLabel);
+				statusClass, statusLabel, monitor.getCertificate(), monitor.isCertificateExpiring());
 	}
 
 	public String interval() {

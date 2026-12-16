@@ -18,4 +18,12 @@ public sealed interface MonitorEvent {
 	record Restarted(MonitorInfo monitor, Instant at) implements MonitorEvent {
 	}
 
+	/**
+	 * The certificate the site depends on expires within one of the warning thresholds.
+	 * @param seenAt when the check that found it ran
+	 */
+	record CertificateExpiring(MonitorInfo monitor, TlsCertificate certificate, Instant seenAt)
+			implements MonitorEvent {
+	}
+
 }

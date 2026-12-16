@@ -47,6 +47,9 @@ class Incidents {
 							recovered.monitor(), incident.startedAt(), incident.resolvedAt())));
 			case MonitorEvent.Restarted restarted ->
 				resolve(restarted.monitor().id(), restarted.at(), Resolution.CANCELLED);
+			case MonitorEvent.CertificateExpiring _ -> {
+				// A warning, not an outage.
+			}
 		}
 	}
 

@@ -19,7 +19,7 @@
 				hx-confirm="Stop sending alerts to this Telegram chat?">Disconnect</button>
 		</th:block>
 		<th:block th:if="${configured and linkedAt == null}">
-			<p>Get a message when a monitor goes down and when it recovers.</p>
+			<p>Get a message when a monitor goes down, when it recovers, and before a certificate expires.</p>
 			<div th:fragment="link" id="telegram-link">
 				<th:block th:if="${url == null}">
 					<p class="alert" role="alert" th:if="${error}" th:text="${error}">Unavailable</p>
@@ -43,7 +43,7 @@
 			<p th:if="${emailEnabled}"><span class="status up">On</span> Alerts about outages and recoveries go to
 				<strong th:text="${userEmail}">you@example.com</strong>.</p>
 			<p th:unless="${emailEnabled}">Get an email at <strong th:text="${userEmail}">you@example.com</strong>
-				when a monitor goes down and when it recovers.</p>
+				when a monitor goes down, when it recovers, and before a certificate expires.</p>
 			<form hx-post="/settings/email" hx-target="#email-alerts" hx-swap="outerHTML" hx-disabled-elt="find button">
 				<input type="hidden" name="enabled" th:value="${!emailEnabled}">
 				<button type="submit" th:class="${emailEnabled ? 'danger' : 'primary'}"
@@ -54,7 +54,7 @@
 
 	<section th:fragment="webhook" id="webhook" class="card form">
 		<h2>Webhook</h2>
-		<p class="muted">Nightjar posts JSON to this address when a monitor goes down and when it recovers: for
+		<p class="muted">Nightjar posts JSON to this address when a monitor goes down, when it recovers, and before a certificate expires: for
 			Slack or Discord through a relay, or for your own service. Each request is signed with the secret
 			below; see <a href="https://github.com/VictorNagibator/nightjar/blob/main/docs/alerts.md#webhooks"
 			target="_blank" rel="noopener">the format</a>.</p>

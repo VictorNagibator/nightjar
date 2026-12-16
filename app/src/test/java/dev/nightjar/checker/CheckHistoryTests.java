@@ -1,15 +1,18 @@
 package dev.nightjar.checker;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 
 import dev.nightjar.TestcontainersConfiguration;
+import dev.nightjar.engine.CertificateExpiry;
 import dev.nightjar.engine.CheckResult;
 import dev.nightjar.monitor.CheckMethod;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.user.CurrentUser;
 import dev.nightjar.user.WithUser;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +40,9 @@ class CheckHistoryTests {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	EntityManager entityManager;
 
 	private CheckTarget target;
 
@@ -68,6 +74,21 @@ class CheckHistoryTests {
 		assertThat(coverage()).containsExactly(List.of(START, START.plusSeconds(30)),
 				List.of(START.plusSeconds(30), START.plusSeconds(60)),
 				List.of(START.plusSeconds(60), START.plusSeconds(120)));
+	}
+
+	@Test
+	void handsTheCertificateToTheMonitor() {
+		Instant expiresAt = START.plus(Duration.ofDays(5));
+		history.record(target, CheckResult.response(START, 200, 50, true,
+				new CertificateExpiry("shop.example.com", expiresAt)));
+		// The monitor is an entity, written when the transaction would commit.
+		entityManager.flush();
+
+		assertThat(jdbc.sql("""
+				SELECT certificate_host, certificate_expires_at, certificate_warned_days FROM monitors WHERE id = ?
+				""").param(target.monitorId()).query((rs, _) -> List.of(rs.getString(1),
+				rs.getObject(2, OffsetDateTime.class).toInstant(), rs.getInt(3))).single())
+			.containsExactly("shop.example.com", expiresAt, 14);
 	}
 
 	private void record(int second) {

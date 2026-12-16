@@ -1,5 +1,6 @@
 package dev.nightjar.monitor;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
@@ -83,8 +84,8 @@ class MonitorTests {
 		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.UP);
 
 		assertThat(monitor.recordCheck(failureAt(NOW.plusSeconds(30)), NOW.plusSeconds(30)))
-			.hasValueSatisfying(event -> assertThat(event).isInstanceOfSatisfying(MonitorEvent.WentDown.class,
-					down -> assertThat(down.since()).isEqualTo(NOW)));
+			.singleElement()
+			.isInstanceOfSatisfying(MonitorEvent.WentDown.class, down -> assertThat(down.since()).isEqualTo(NOW));
 		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.DOWN);
 		assertThat(monitor.recordCheck(failureAt(NOW.plusSeconds(90)), NOW.plusSeconds(90))).isEmpty();
 	}
@@ -106,9 +107,86 @@ class MonitorTests {
 		Monitor monitor = checkedMonitor(true);
 		ReflectionTestUtils.setField(monitor, "status", MonitorStatus.DOWN);
 
-		assertThat(monitor.recordCheck(new CheckOutcome(NOW, null), NOW))
-			.containsInstanceOf(MonitorEvent.Recovered.class);
+		assertThat(monitor.recordCheck(new CheckOutcome(NOW, null), NOW)).singleElement()
+			.isInstanceOf(MonitorEvent.Recovered.class);
 		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.UP);
+	}
+
+	@Test
+	void keepsTheCertificateOfTheLatestAnswer() {
+		Monitor monitor = checkedMonitor(true);
+		TlsCertificate certificate = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(90)));
+
+		assertThat(monitor.recordCheck(answer(NOW, certificate), NOW)).isEmpty();
+		assertThat(monitor.getCertificate()).isEqualTo(certificate);
+		assertThat(monitor.isCertificateExpiring()).isFalse();
+
+		// No answer says nothing about the certificate; an answer without TLS does.
+		monitor.recordCheck(failureAt(NOW), NOW);
+		assertThat(monitor.getCertificate()).isEqualTo(certificate);
+		monitor.recordCheck(new CheckOutcome(NOW, "Unexpected HTTP status 500", true, null), NOW);
+		assertThat(monitor.getCertificate()).isNull();
+	}
+
+	@Test
+	void warnsOnceAtEachThreshold() {
+		Monitor monitor = checkedMonitor(true);
+		TlsCertificate certificate = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(20)));
+
+		assertThat(monitor.recordCheck(answer(NOW, certificate), NOW)).isEmpty();
+		assertThat(monitor.recordCheck(answer(NOW.plus(Duration.ofDays(6)), certificate), NOW)).singleElement()
+			.isInstanceOfSatisfying(MonitorEvent.CertificateExpiring.class,
+					warning -> assertThat(warning.certificate()).isEqualTo(certificate));
+		assertThat(monitor.isCertificateExpiring()).isTrue();
+		assertThat(monitor.recordCheck(answer(NOW.plus(Duration.ofDays(7)), certificate), NOW)).isEmpty();
+		assertThat(monitor.recordCheck(answer(NOW.plus(Duration.ofDays(17)), certificate), NOW)).singleElement()
+			.isInstanceOf(MonitorEvent.CertificateExpiring.class);
+		assertThat(monitor.recordCheck(answer(NOW.plus(Duration.ofDays(18)), certificate), NOW)).isEmpty();
+	}
+
+	@Test
+	void warnsOnlyOnceAboutACertificateFirstSeenCloseToItsEnd() {
+		Monitor monitor = checkedMonitor(true);
+		TlsCertificate certificate = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(2)));
+
+		assertThat(monitor.recordCheck(answer(NOW, certificate), NOW)).hasSize(1);
+		assertThat(monitor.recordCheck(answer(NOW.plusSeconds(60), certificate), NOW)).isEmpty();
+	}
+
+	@Test
+	void startsOverWithARenewedCertificate() {
+		Monitor monitor = checkedMonitor(true);
+		monitor.recordCheck(answer(NOW, new TlsCertificate("example.com", NOW.plus(Duration.ofDays(10)))), NOW);
+		TlsCertificate renewed = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(100)));
+
+		assertThat(monitor.recordCheck(answer(NOW, renewed), NOW)).isEmpty();
+		assertThat(monitor.getCertificate()).isEqualTo(renewed);
+		assertThat(monitor.isCertificateExpiring()).isFalse();
+	}
+
+	@Test
+	void reportsAWarningTogetherWithARecovery() {
+		Monitor monitor = checkedMonitor(true);
+		ReflectionTestUtils.setField(monitor, "status", MonitorStatus.DOWN);
+
+		assertThat(monitor.recordCheck(answer(NOW, new TlsCertificate("example.com", NOW.plusSeconds(3_600))), NOW))
+			.hasExactlyElementsOfTypes(MonitorEvent.Recovered.class, MonitorEvent.CertificateExpiring.class);
+	}
+
+	@Test
+	void forgetsTheCertificateOfAnotherAddress() {
+		Monitor monitor = checkedMonitor(true);
+		monitor.recordCheck(answer(NOW, new TlsCertificate("example.com", NOW.plus(Duration.ofDays(10)))), NOW);
+
+		monitor.update(settings("https://example.com", 60, false), NOW);
+		assertThat(monitor.getCertificate()).isNotNull();
+		monitor.update(settings("https://example.org", 60, false), NOW);
+		assertThat(monitor.getCertificate()).isNull();
+		assertThat(monitor.isCertificateExpiring()).isFalse();
+	}
+
+	private static CheckOutcome answer(Instant time, TlsCertificate certificate) {
+		return new CheckOutcome(time, null, true, certificate);
 	}
 
 	private static CheckOutcome failureAt(Instant time) {

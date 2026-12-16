@@ -12,7 +12,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import dev.nightjar.incident.IncidentEvent;
+import dev.nightjar.monitor.MonitorEvent;
 import dev.nightjar.monitor.MonitorInfo;
+import dev.nightjar.monitor.TlsCertificate;
 import dev.nightjar.user.UserEmails;
 import dev.nightjar.user.UserTimeZones;
 import tools.jackson.databind.json.JsonMapper;
@@ -87,6 +89,35 @@ class Outbox {
 			}
 		}
 		write(monitor, event.incidentId(), type, (type.equals("DOWN") ? "🔴 " : "🟢 "), message, payload);
+	}
+
+	/** Warns the owner that the certificate their site depends on is about to expire. */
+	@EventListener
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void on(MonitorEvent.CertificateExpiring event) {
+		MonitorInfo monitor = event.monitor();
+		TlsCertificate certificate = event.certificate();
+		Duration left = Duration.between(event.seenAt(), certificate.expiresAt());
+		String message = """
+				%s: TLS certificate expires %s
+				%s
+				Host: %s
+				Expires: %s""".formatted(monitor.name(), inDays(left), monitor.url(), certificate.host(),
+				TIME.withZone(timeZones.of(monitor.userId())).format(certificate.expiresAt()));
+		Map<String, Object> details = new LinkedHashMap<>();
+		details.put("certificate", Map.of("host", certificate.host(), "expiresAt",
+				certificate.expiresAt().toString()));
+		details.put("daysLeft", Math.max(0, left.toDays()));
+		write(monitor, null, "CERTIFICATE", "🟠 ", message, details);
+	}
+
+	/** "in 13 days", counting whole days only, or "within a day". */
+	static String inDays(Duration left) {
+		long days = left.toDays();
+		if (days < 1) {
+			return "within a day";
+		}
+		return (days == 1) ? "in 1 day" : "in " + days + " days";
 	}
 
 	/**

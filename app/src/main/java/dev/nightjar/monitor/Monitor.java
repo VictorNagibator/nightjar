@@ -2,6 +2,8 @@ package dev.nightjar.monitor;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.Entity;
@@ -21,6 +23,9 @@ class Monitor {
 
 	/** How soon to check again while an outage is suspected but not confirmed. */
 	static final Duration RECHECK_DELAY = Duration.ofSeconds(15);
+
+	/** How many days before a certificate expires its owner is warned, latest last. */
+	static final List<Integer> CERTIFICATE_WARNINGS = List.of(14, 3);
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,6 +55,13 @@ class Monitor {
 
 	private Instant failingSince;
 
+	private String certificateHost;
+
+	private Instant certificateExpiresAt;
+
+	/** The latest warning sent about the current certificate, in days ahead; null if none. */
+	private Integer certificateWarnedDays;
+
 	private Instant nextCheckAt;
 
 	private Instant createdAt;
@@ -75,6 +87,10 @@ class Monitor {
 				|| expectedStatus != settings.expectedStatus();
 		boolean pausedOrResumed = enabled != settings.enabled();
 		boolean intervalChanged = intervalSec != settings.intervalSec();
+		if (!url.equals(settings.url())) {
+			// Another address may well have another certificate, or none.
+			forgetCertificate();
+		}
 
 		apply(settings, now);
 
@@ -98,8 +114,18 @@ class Monitor {
 				&& expectedStatus == target.expectedStatus();
 	}
 
-	/** Returns an event only if the monitor went down or recovered. */
-	Optional<MonitorEvent> recordCheck(CheckOutcome outcome, Instant now) {
+	/**
+	 * Returns an event if the monitor went down or recovered, and one if its certificate
+	 * has come close enough to expiring to warn about it.
+	 */
+	List<MonitorEvent> recordCheck(CheckOutcome outcome, Instant now) {
+		List<MonitorEvent> events = new ArrayList<>(2);
+		recordStatus(outcome, now).ifPresent(events::add);
+		recordCertificate(outcome).ifPresent(events::add);
+		return events;
+	}
+
+	private Optional<MonitorEvent> recordStatus(CheckOutcome outcome, Instant now) {
 		if (outcome.success()) {
 			boolean recovered = status == MonitorStatus.DOWN;
 			status = MonitorStatus.UP;
@@ -125,6 +151,45 @@ class Monitor {
 			nextCheckAt = recheckAt;
 		}
 		return Optional.empty();
+	}
+
+	/**
+	 * Keeps the certificate of the latest answer, and warns once at each threshold it
+	 * crosses. A renewed certificate is a new one: it gets its own warnings. A check that
+	 * got no answer says nothing about the certificate.
+	 */
+	private Optional<MonitorEvent> recordCertificate(CheckOutcome outcome) {
+		if (!outcome.answered()) {
+			return Optional.empty();
+		}
+		TlsCertificate seen = outcome.certificate();
+		if (seen == null) {
+			forgetCertificate();
+			return Optional.empty();
+		}
+		if (!seen.host().equals(certificateHost) || !seen.expiresAt().equals(certificateExpiresAt)) {
+			certificateHost = seen.host();
+			certificateExpiresAt = seen.expiresAt();
+			certificateWarnedDays = null;
+		}
+		Duration left = Duration.between(outcome.checkedAt(), seen.expiresAt());
+		Integer due = null;
+		for (int days : CERTIFICATE_WARNINGS) {
+			if (left.compareTo(Duration.ofDays(days)) <= 0) {
+				due = days;
+			}
+		}
+		if (due == null || (certificateWarnedDays != null && certificateWarnedDays <= due)) {
+			return Optional.empty();
+		}
+		certificateWarnedDays = due;
+		return Optional.of(new MonitorEvent.CertificateExpiring(info(), seen, outcome.checkedAt()));
+	}
+
+	private void forgetCertificate() {
+		certificateHost = null;
+		certificateExpiresAt = null;
+		certificateWarnedDays = null;
 	}
 
 	private MonitorInfo info() {
@@ -183,6 +248,16 @@ class Monitor {
 
 	MonitorStatus getStatus() {
 		return status;
+	}
+
+	/** Null until an answer came over TLS. */
+	TlsCertificate getCertificate() {
+		return certificateHost != null ? new TlsCertificate(certificateHost, certificateExpiresAt) : null;
+	}
+
+	/** Whether the owner was warned that the current certificate is about to expire. */
+	boolean isCertificateExpiring() {
+		return certificateWarnedDays != null;
 	}
 
 	Instant getNextCheckAt() {

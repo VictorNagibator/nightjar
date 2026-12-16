@@ -8,12 +8,14 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import dev.nightjar.engine.CertificateExpiry;
 import dev.nightjar.engine.CheckError;
 import dev.nightjar.engine.CheckResult;
 import dev.nightjar.monitor.CheckOutcome;
 import dev.nightjar.monitor.CheckTarget;
 import dev.nightjar.monitor.MonitorEvent;
 import dev.nightjar.monitor.Monitors;
+import dev.nightjar.monitor.TlsCertificate;
 
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -52,8 +54,7 @@ class CheckHistory {
 		if (!monitors.lock(target.monitorId()) || known(target.monitorId(), result.checkedAt())) {
 			return;
 		}
-		Optional<Instant> nextCheckAt = monitors.recordOutcome(target,
-				new CheckOutcome(result.checkedAt(), result.describeFailure()));
+		Optional<Instant> nextCheckAt = monitors.recordOutcome(target, outcome(result));
 		if (nextCheckAt.isEmpty()) {
 			return;
 		}
@@ -90,6 +91,12 @@ class CheckHistory {
 				UPDATE check_results SET covers_until = GREATEST(checked_at, :at)
 				WHERE monitor_id = :monitor AND covers_until > :at
 				""").param("monitor", restarted.monitor().id()).param("at", utc(restarted.at())).update();
+	}
+
+	private static CheckOutcome outcome(CheckResult result) {
+		CertificateExpiry certificate = result.certificate();
+		return new CheckOutcome(result.checkedAt(), result.describeFailure(), result.httpStatus() != null,
+				certificate != null ? new TlsCertificate(certificate.host(), certificate.expiresAt()) : null);
 	}
 
 	private boolean known(long monitorId, Instant checkedAt) {

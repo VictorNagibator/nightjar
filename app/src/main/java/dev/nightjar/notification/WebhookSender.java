@@ -96,6 +96,7 @@ class WebhookSender implements AlertSender {
 		return switch (type) {
 			case "DOWN" -> "monitor.down";
 			case "RECOVERED" -> "monitor.recovered";
+			case "CERTIFICATE" -> "certificate.expiring";
 			default -> throw new IllegalArgumentException(type);
 		};
 	}

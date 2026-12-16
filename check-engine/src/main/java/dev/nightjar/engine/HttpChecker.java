@@ -1,11 +1,14 @@
 package dev.nightjar.engine;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.UnknownHostException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -27,6 +30,8 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
 import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.util.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -158,13 +163,54 @@ class HttpChecker implements AutoCloseable {
 			long elapsed = System.nanoTime() - start - wait.waitedNanos();
 			int latencyMs = (int) TimeUnit.NANOSECONDS.toMillis(Math.max(0, elapsed));
 			int status = response.getCode();
-			return CheckResult.response(checkedAt, status, latencyMs, status == target.expectedStatus(),
-					certificates.first());
+			if (status != target.expectedStatus() || !target.readsBody()) {
+				return CheckResult.response(checkedAt, status, latencyMs, status == target.expectedStatus(),
+						certificates.first());
+			}
+			// Read after the latency was taken: it measures the server, not the page's size.
+			CheckError bodyError = checkBody(response, target);
+			return bodyError == null ? CheckResult.response(checkedAt, status, latencyMs, true, certificates.first())
+					: CheckResult.unexpectedBody(checkedAt, status, latencyMs, bodyError, certificates.first());
 		}
 		finally {
 			// Closing alone would first read the rest of the body, however long it is.
 			request.cancel();
 			closeQuietly(response);
+		}
+	}
+
+	/**
+	 * Searches the start of the body, decoded with the charset that the response declares,
+	 * UTF-8 if none. Reading it counts against the check's timeout.
+	 * @return null if the body passed
+	 */
+	private static CheckError checkBody(ClassicHttpResponse response, CheckRequest target) throws IOException {
+		String body = "";
+		HttpEntity entity = response.getEntity();
+		if (entity != null) {
+			Charset charset = charset(entity.getContentType());
+			try (InputStream in = entity.getContent()) {
+				body = new String(in.readNBytes(CheckRequest.MAX_BODY_BYTES), charset);
+			}
+		}
+		if (target.expectedText() != null && !body.contains(target.expectedText())) {
+			return CheckError.TEXT_MISSING;
+		}
+		if (target.forbiddenText() != null && body.contains(target.forbiddenText())) {
+			return CheckError.TEXT_FOUND;
+		}
+		return null;
+	}
+
+	private static Charset charset(String contentType) {
+		try {
+			ContentType type = ContentType.parseLenient(contentType);
+			Charset charset = type != null ? type.getCharset() : null;
+			return charset != null ? charset : StandardCharsets.UTF_8;
+		}
+		catch (IllegalArgumentException ex) {
+			// An unknown or malformed charset name.
+			return StandardCharsets.UTF_8;
 		}
 	}
 

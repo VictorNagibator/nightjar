@@ -22,6 +22,12 @@ public record CheckResult(Instant checkedAt, boolean success, Integer httpStatus
 				expected ? null : CheckError.UNEXPECTED_STATUS, certificate);
 	}
 
+	/** A response with the expected status whose body did not pass. */
+	static CheckResult unexpectedBody(Instant checkedAt, int httpStatus, int latencyMs, CheckError error,
+			CertificateExpiry certificate) {
+		return new CheckResult(checkedAt, false, httpStatus, latencyMs, error, certificate);
+	}
+
 	public static CheckResult failure(Instant checkedAt, CheckError error) {
 		return new CheckResult(checkedAt, false, null, null, error, null);
 	}
@@ -35,6 +41,8 @@ public record CheckResult(Instant checkedAt, boolean success, Integer httpStatus
 			case CONNECT -> "Connection failed";
 			case TLS -> "TLS error";
 			case UNEXPECTED_STATUS -> "Unexpected HTTP status " + httpStatus;
+			case TEXT_MISSING -> "The expected text is missing from the response";
+			case TEXT_FOUND -> "The response contains the forbidden text";
 			case FORBIDDEN_ADDRESS -> "The host resolves to a private or reserved address";
 			case OTHER -> "Request failed";
 		};

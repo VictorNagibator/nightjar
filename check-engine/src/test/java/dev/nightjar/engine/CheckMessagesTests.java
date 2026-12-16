@@ -19,6 +19,14 @@ class CheckMessagesTests {
 	}
 
 	@Test
+	void requestsKeepTheirTexts() {
+		CheckRequest request = new CheckRequest(7, "https://example.com", "GET", 5_000, 200, "Welcome", "Error",
+				NOW);
+
+		assertThat(CheckMessages.readRequest(CheckMessages.write(request))).isEqualTo(request);
+	}
+
+	@Test
 	void reportsSurviveTheTrip() {
 		CheckRequest request = new CheckRequest(7, "https://example.com", "GET", 5_000, 200);
 		CheckReport success = new CheckReport(request, CheckResult.response(NOW, 200, 42, true,
@@ -64,6 +72,9 @@ class CheckMessagesTests {
 				{"monitorId":7,"url":"https://example.com","method":"POST","timeoutMs":5000,"expectedStatus":200}"""));
 		assertThatIllegalArgumentException().isThrownBy(() -> CheckMessages.readRequest("""
 				{"monitorId":7,"url":"https://example.com","method":"GET","timeoutMs":600000,"expectedStatus":200}"""));
+		assertThatIllegalArgumentException().isThrownBy(() -> CheckMessages.readRequest("""
+				{"monitorId":7,"url":"https://example.com","method":"HEAD","timeoutMs":5000,"expectedStatus":200,
+				 "expectedText":"Welcome"}"""));
 		assertThatIllegalArgumentException().isThrownBy(() -> CheckMessages.readReport("{\"request\":null}"));
 	}
 

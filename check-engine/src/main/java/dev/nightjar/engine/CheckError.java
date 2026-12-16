@@ -14,6 +14,12 @@ public enum CheckError {
 
 	UNEXPECTED_STATUS,
 
+	/** The body lacks the text that the monitor expects, at least in its first megabyte. */
+	TEXT_MISSING,
+
+	/** The body contains the text that the monitor forbids. */
+	TEXT_FOUND,
+
 	/** The host resolved to an address that checks may not reach, such as a private one. */
 	FORBIDDEN_ADDRESS,
 

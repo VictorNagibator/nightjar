@@ -13,6 +13,7 @@ import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -38,7 +39,9 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.US_ASCII;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -90,6 +93,14 @@ class HttpCheckerTests {
 		respond("/moved", 302, "/ok");
 		respond("/loop", 302, "/loop");
 		respond("/to-metadata", 302, "http://169.254.169.254/latest/meta-data/");
+		page("/page", 200, "text/html; charset=utf-8", "<h1>Всё работает</h1>".getBytes(UTF_8));
+		page("/latin1", 200, "text/plain; charset=ISO-8859-1", "café open".getBytes(ISO_8859_1));
+		page("/maintenance", 200, "text/html", "<p>Down for maintenance</p>".getBytes(UTF_8));
+		page("/error-page", 500, "text/html", "<p>Всё работает</p>".getBytes(UTF_8));
+		byte[] large = new byte[CheckRequest.MAX_BODY_BYTES + 100];
+		Arrays.fill(large, (byte) 'a');
+		System.arraycopy("late".getBytes(US_ASCII), 0, large, large.length - 4, 4);
+		page("/large", 200, "text/plain", large);
 		server.createContext("/hold", exchange -> {
 			sleep(900);
 			exchange.sendResponseHeaders(200, -1);
@@ -133,6 +144,75 @@ class HttpCheckerTests {
 		assertThat(result.success()).isFalse();
 		assertThat(result.httpStatus()).isEqualTo(500);
 		assertThat(result.errorType()).isEqualTo(CheckError.UNEXPECTED_STATUS);
+	}
+
+	@Test
+	void succeedsWhenTheBodyContainsTheExpectedText() throws Exception {
+		CheckResult result = checkText("/page", "Всё работает", null);
+
+		assertThat(result.success()).isTrue();
+		assertThat(result.errorType()).isNull();
+	}
+
+	@Test
+	void decodesTheBodyWithItsDeclaredCharset() throws Exception {
+		assertThat(checkText("/latin1", "café", null).success()).isTrue();
+	}
+
+	@Test
+	void failsWhenTheExpectedTextIsMissing() throws Exception {
+		CheckResult result = checkText("/maintenance", "Всё работает", null);
+
+		assertThat(result.success()).isFalse();
+		assertThat(result.httpStatus()).isEqualTo(200);
+		assertThat(result.latencyMs()).isNotNull();
+		assertThat(result.errorType()).isEqualTo(CheckError.TEXT_MISSING);
+		assertThat(result.describeFailure()).isEqualTo("The expected text is missing from the response");
+	}
+
+	@Test
+	void failsWhenTheBodyContainsTheForbiddenText() throws Exception {
+		assertThat(checkText("/page", null, "maintenance").success()).isTrue();
+
+		CheckResult result = checkText("/maintenance", null, "maintenance");
+
+		assertThat(result.success()).isFalse();
+		assertThat(result.errorType()).isEqualTo(CheckError.TEXT_FOUND);
+	}
+
+	@Test
+	void checksBothTextsAtOnce() throws Exception {
+		assertThat(checkText("/page", "работает", "maintenance").success()).isTrue();
+		assertThat(checkText("/maintenance", "maintenance", "Down").errorType()).isEqualTo(CheckError.TEXT_FOUND);
+	}
+
+	@Test
+	void reportsTheStatusBeforeTheBody() throws Exception {
+		assertThat(checkText("/error-page", "Всё работает", null).errorType()).isEqualTo(CheckError.UNEXPECTED_STATUS);
+	}
+
+	@Test
+	void searchesOnlyTheStartOfALargeBody() throws Exception {
+		assertThat(checkText("/large", "aaaa", null).success()).isTrue();
+		assertThat(checkText("/large", "late", null).errorType()).isEqualTo(CheckError.TEXT_MISSING);
+	}
+
+	@Test
+	void anEmptyBodyLacksAnyText() throws Exception {
+		assertThat(checkText("/ok", "anything", null).errorType()).isEqualTo(CheckError.TEXT_MISSING);
+		assertThat(checkText("/ok", null, "anything").success()).isTrue();
+	}
+
+	@Test
+	void timesOutWhileTheBodyIsStillComing() throws Exception {
+		try (ServerSocket trickling = serve("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nstart", "x")) {
+			String url = "http://site.test:" + trickling.getLocalPort() + "/";
+
+			CheckResult result = checker.check(new CheckRequest(1, url, "GET", 500, 200, "never", null, null))
+				.orElseThrow();
+
+			assertThat(result.errorType()).isEqualTo(CheckError.TIMEOUT);
+		}
 	}
 
 	@Test
@@ -378,6 +458,13 @@ class HttpCheckerTests {
 		return checker.check(new CheckRequest(1, url, "GET", 5_000, expectedStatus)).orElseThrow();
 	}
 
+	private CheckResult checkText(String path, String expectedText, String forbiddenText)
+			throws InterruptedException {
+		String url = "http://site.test:" + server.getAddress().getPort() + path;
+		return checker.check(new CheckRequest(1, url, "GET", 5_000, 200, expectedText, forbiddenText, null))
+			.orElseThrow();
+	}
+
 	private CheckResult checkUrl(String url, int timeoutMs) throws InterruptedException {
 		return checker.check(new CheckRequest(1, url, "GET", timeoutMs, 200)).orElseThrow();
 	}
@@ -390,6 +477,19 @@ class HttpCheckerTests {
 			}
 			exchange.sendResponseHeaders(status, -1);
 			exchange.close();
+		});
+	}
+
+	private void page(String path, int status, String contentType, byte[] body) {
+		server.createContext(path, exchange -> {
+			exchange.getResponseHeaders().add("Content-Type", contentType);
+			exchange.sendResponseHeaders(status, body.length);
+			try (OutputStream out = exchange.getResponseBody()) {
+				out.write(body);
+			}
+			catch (IOException ex) {
+				// The checker stops reading a large body early.
+			}
 		});
 	}
 

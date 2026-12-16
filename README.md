@@ -30,8 +30,8 @@ for the pages; Prometheus and Grafana.
 
 ## Features
 
-- **Scheduled HTTP checks** every minute or more, with timeouts, expected status and
-  a history of every result.
+- **Scheduled HTTP checks** every minute or more, with timeouts, expected status,
+  text the page must or must not contain, and a history of every result.
 - **Incidents and alerts** by Telegram, email or signed webhook: a monitor goes down
   after three failures in a row, and its owner hears about it at least once, even if a
   channel is down for a while.

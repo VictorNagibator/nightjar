@@ -61,7 +61,13 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
   is retried at growing intervals for up to 15 minutes, holding up the reports of its
   partition, and then skipped.
 - The monitor's timeout covers the whole exchange: DNS, connection, TLS, redirects and
-  response headers. The body is never read.
+  response headers, and the body if the monitor checks its text. Latency is measured
+  to the response headers either way.
+- The body is read only for a monitor with texts to check: at most its first megabyte,
+  decoded with the charset of `Content-Type` (UTF-8 if none), and searched
+  case-sensitively. The status is checked first; a body without the expected text
+  fails the check with `TEXT_MISSING`, one with the forbidden text with `TEXT_FOUND`.
+  Only GET monitors can check texts, as a HEAD response has no body.
 - Redirects are followed unless the expected status is itself 3xx.
 - Each TLS handshake records the server's certificate, and the result carries the one
   that expires first, with its host: across redirects, the check fails as soon as any

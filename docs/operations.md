@@ -23,6 +23,8 @@ application needs:
 - For checker services: `NIGHTJAR_CHECKS_TRANSPORT=kafka` and
   `SPRING_KAFKA_BOOTSTRAP_SERVERS`, which a checker needs as well. Topics are created
   with 6 partitions (`nightjar.checks.partitions`), enough for 6 checkers.
+  Upgrade checkers before the web application: a checker from 1.0.x ignores the
+  texts that a monitor checks and judges by status alone.
 
 Liveness and readiness probes are at `/livez` and `/readyz`. Actuator listens on its
 own port, 8081 in both applications, which must stay unpublished: Prometheus scrapes

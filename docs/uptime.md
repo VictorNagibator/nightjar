@@ -12,7 +12,11 @@ page shows.
 - Waiting for our own per-address connection limit does not count towards a check's
   timeout. A check that waits too long is skipped without a result (see
   [Security](security.md#limits)).
+- A response counts as a success when its status is the expected one and, if the
+  monitor names them, its body contains the expected text and lacks the forbidden
+  one. The latter catches a page that answers 200 with an error message.
 - Pausing, resuming or retargeting a monitor cancels its open incident without an alert.
+  Changing its texts retargets it.
 - Alerts go by Telegram, email or webhook, through an outbox written in the
   transaction that changes the incident. Delivery is at least once, and a recovery
   never overtakes the outage it ends; see [Alerts](alerts.md).

@@ -21,10 +21,10 @@ the operations still need a session.
 | `GET /api/v1/auth/tokens` | Your API tokens, without the tokens themselves; session only |
 | `POST /api/v1/auth/tokens` | Create an API token: `name`. The response is the only place where the token appears; session only |
 | `DELETE /api/v1/auth/tokens/{id}` | Revoke an API token; session only |
-| `POST /api/v1/monitors` | Create; only `name` and `url` are required |
+| `POST /api/v1/monitors` | Create; only `name` and `url` are required. `expectedText` and `forbiddenText` (up to 200 characters, GET only) must or must not appear in the response |
 | `GET /api/v1/monitors?page=0&size=20` | List, newest first |
 | `GET /api/v1/monitors/{id}` | Read |
-| `PUT /api/v1/monitors/{id}` | Replace all settings; `enabled: false` pauses |
+| `PUT /api/v1/monitors/{id}` | Replace all settings; `enabled: false` pauses. Omitted or empty texts are no longer checked |
 | `DELETE /api/v1/monitors/{id}` | Delete with its history |
 | `GET /api/v1/monitors/{id}/checks?limit=50&before=<time>` | Check history, newest first; pass `nextBefore` as `before` for the next page |
 | `GET /api/v1/monitors/{id}/incidents?limit=50&before=<id>` | Incidents, newest first |

@@ -192,6 +192,10 @@ class Monitor {
 		certificateWarnedDays = null;
 	}
 
+	MonitorSettings settings() {
+		return new MonitorSettings(name, url, method, intervalSec, timeoutMs, expectedStatus, enabled);
+	}
+
 	private MonitorInfo info() {
 		return new MonitorInfo(id, userId, name, url);
 	}

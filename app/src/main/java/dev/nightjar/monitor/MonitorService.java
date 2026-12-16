@@ -59,9 +59,7 @@ class MonitorService {
 	@Transactional
 	Monitor setEnabled(long userId, long id, boolean enabled) {
 		Monitor monitor = findForUpdate(userId, id);
-		MonitorSettings settings = new MonitorSettings(monitor.getName(), monitor.getUrl(), monitor.getMethod(),
-				monitor.getIntervalSec(), monitor.getTimeoutMs(), monitor.getExpectedStatus(), enabled);
-		monitor.update(settings, clock.instant()).ifPresent(events::publishEvent);
+		monitor.update(monitor.settings().withEnabled(enabled), clock.instant()).ifPresent(events::publishEvent);
 		return monitor;
 	}
 

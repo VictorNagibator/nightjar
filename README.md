@@ -123,6 +123,15 @@ JavaScript runs too; the first run downloads the browser.
 `verify` also writes a coverage report for all modules to
 `coverage/target/site/jacoco-aggregate/index.html`; CI shows the totals on each run.
 
+Tests never start the real applications, so CI also runs the whole system from
+compose and drives it as a new user would: it registers, confirms the address from
+Mailpit, adds a monitor and waits for its first check through Kafka. Locally:
+
+```sh
+docker compose --profile app up -d --build
+scripts/smoke-test.sh
+```
+
 Open http://localhost:8080 and create an account. Health check:
 http://localhost:8080/readyz
 

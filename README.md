@@ -35,6 +35,8 @@ for the pages; Prometheus and Grafana.
 - **Incidents and alerts** by Telegram, email or signed webhook: a monitor goes down
   after three failures in a row, and its owner hears about it at least once, even if a
   channel is down for a while.
+- **TLS certificate warnings** 14 and 3 days before the certificate of a site expires,
+  on the same channels, and its expiry date on the monitor's page.
 - **Honest uptime:** time when nobody was watching, such as pauses or our own downtime,
   counts neither for nor against a site.
 - **Public status pages** with 90 days of daily uptime, cacheable by any proxy or CDN.

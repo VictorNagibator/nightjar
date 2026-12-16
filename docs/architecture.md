@@ -63,6 +63,9 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
 - The monitor's timeout covers the whole exchange: DNS, connection, TLS, redirects and
   response headers. The body is never read.
 - Redirects are followed unless the expected status is itself 3xx.
+- Each TLS handshake records the server's certificate, and the result carries the one
+  that expires first, with its host: across redirects, the check fails as soon as any
+  of them does. See [certificate expiry](alerts.md#certificate-expiry).
 - A result is discarded if the monitor was changed or paused during the check.
 
 Set `nightjar.checks.enabled=false` to run an instance without scheduled checks.

@@ -1,7 +1,8 @@
 # Alerts
 
-When a monitor goes down, and when it recovers, its owner hears about it on every
-channel they turned on, on the Alerts page or through the [API](api.md):
+When a monitor goes down, when it recovers, and when the TLS certificate of its site
+is about to expire, its owner hears about it on every channel they turned on, on the
+Alerts page or through the [API](api.md):
 
 - **Telegram:** a message in the user's chat with the bot. The server needs a bot
   token; see [Running Nightjar](operations.md#telegram).
@@ -10,16 +11,35 @@ channel they turned on, on the Alerts page or through the [API](api.md):
 - **Webhook:** a signed JSON request to an address the user chooses, for a relay to
   Slack or Discord, or for their own service.
 
+## Certificate expiry
+
+Every check over HTTPS notes the certificate the server presented. If redirects lead
+through several HTTPS hosts, it is the one that expires first, since the check fails
+as soon as any of them does. The monitor's page shows its host and expiry date, and
+the API returns them as `certificate` with the monitor.
+
+- The owner is warned once when 14 days are left, and once more at 3 days. A
+  certificate first seen with less time left gets only the latest warning that
+  applies.
+- A renewed certificate is a new one: it gets its own warnings, should it come close
+  to expiring in turn.
+- An answer without TLS forgets the certificate, and so does pointing the monitor at
+  another address. A check that got no answer leaves it as it was.
+- A certificate that has expired, or that cannot be trusted, fails the TLS handshake:
+  the check fails with a TLS error, and the monitor goes down as usual.
+
 ## Delivery
 
 Alerts are written to an outbox in the transaction that opens or ends the incident,
-one row per channel, and sent from there
+or records the check that found the certificate, one row per channel, and sent from
+there
 ([ADR 2](decisions/0002-send-alerts-through-an-outbox.md)).
 
 - Delivery is **at least once**: an instance that dies between sending and noting it
   down sends again. Webhook receivers can drop repeats by `X-Nightjar-Delivery`.
-- On each channel, a recovery never overtakes the outage it ends. Channels do not wait
-  for each other: a slow webhook does not hold up Telegram.
+- On each channel, a recovery never overtakes the outage it ends. Certificate warnings
+  belong to no incident and wait for nothing. Channels do not wait for each other: a
+  slow webhook does not hold up Telegram.
 - Failures are retried with backoff (5 s, 10 s, 20 s, and so on, up to 10 minutes), and
   given up after a day, when the alert would only confuse.
 - When Telegram or the mail server is in trouble, the whole channel waits. When one
@@ -59,6 +79,7 @@ X-Nightjar-Signature: sha256=5d41c0c4a0b8...
 | --- | --- |
 | `monitor.down` | `startedAt`, the first failure; `cause` |
 | `monitor.recovered` | `startedAt`, `resolvedAt`, `downtimeSeconds` |
+| `certificate.expiring` | `certificate` with `host` and `expiresAt`; `daysLeft`, whole days; no `incidentId` |
 | `test` | none; sent from the Alerts page or `POST /api/v1/alerts/webhook/test`, at most every 10 seconds, without `incidentId` or `monitor` |
 
 `text` is the alert as Telegram and email show it, ready to pass on. Times are UTC;

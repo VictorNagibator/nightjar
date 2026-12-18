@@ -96,7 +96,9 @@ class IncidentNoteTests {
 		long note = jdbc.sql("SELECT id FROM incident_notes").query(Long.class).single();
 		mvc.perform(delete(page + "/notes/" + note).with(xsrf()))
 			.andExpect(status().isOk())
-			.andExpect(content().string(not(containsString("into it"))));
+			.andExpect(content().string(allOf(not(containsString("into it")), not(containsString("<textarea")))));
+		// Once more, as from another tab that still shows it.
+		mvc.perform(delete(page + "/notes/" + note).with(xsrf())).andExpect(status().isOk());
 	}
 
 	@Test

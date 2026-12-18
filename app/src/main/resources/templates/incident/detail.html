@@ -26,14 +26,18 @@
 			</label>
 			<div><button type="submit" class="primary">Publish</button></div>
 		</form>
-		<article class="note row spread" th:each="note : ${notes}">
-			<div>
-				<time class="muted" th:datetime="${note.createdAt()}" th:text="${note.createdAt()}">2026-12-04T16:10:00Z</time>
-				<p class="note-text" th:text="${note.text()}">We are looking into it.</p>
-			</div>
-			<button type="button" class="danger" th:attr="hx-delete=|${base}/${note.id()}|" hx-target="#incident-notes"
-				hx-swap="outerHTML" hx-confirm="Delete this update?">Delete</button>
-		</article>
+		<!--/* Apart from the form, so that deleting an update keeps what is being typed. */-->
+		<div th:fragment="updates" id="incident-updates" class="form"
+				th:with="base=|/monitors/${monitor.id()}/incidents/${incident.id()}/notes|">
+			<article class="note row spread" th:each="note : ${notes}">
+				<div>
+					<time class="muted" th:datetime="${note.createdAt()}" th:text="${note.createdAt()}">2026-12-04T16:10:00Z</time>
+					<p class="note-text" th:text="${note.text()}">We are looking into it.</p>
+				</div>
+				<button type="button" class="danger" th:attr="hx-delete=|${base}/${note.id()}|" hx-target="#incident-updates"
+					hx-swap="outerHTML" hx-confirm="Delete this update?">Delete</button>
+			</article>
+		</div>
 	</section>
 </main>
 </body>

@@ -91,9 +91,17 @@ class IncidentPages {
 	@DeleteMapping("/monitors/{id}/incidents/{incidentId}/notes/{noteId}")
 	String deleteNote(@PathVariable long id, @PathVariable long incidentId, @PathVariable long noteId, Model model) {
 		monitors.requireOwned(currentUser.id(), id);
-		notes.delete(id, incidentId, noteId);
+		try {
+			notes.delete(id, incidentId, noteId);
+		}
+		catch (ErrorResponseException ex) {
+			// Already deleted, such as in another tab: the list without it is the answer.
+			if (ex.getStatusCode() != HttpStatus.NOT_FOUND) {
+				throw ex;
+			}
+		}
 		show(id, incidentId, model);
-		return "incident/detail :: notes";
+		return "incident/detail :: updates";
 	}
 
 	private void show(long id, long incidentId, Model model) {

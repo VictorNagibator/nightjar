@@ -1,8 +1,13 @@
 package dev.nightjar.user;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import dev.nightjar.TestcontainersConfiguration;
+import dev.nightjar.monitor.Monitors;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +22,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -48,6 +54,15 @@ class AccountDeletionTests {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserAccounts accounts;
+
+	@Autowired
+	Monitors monitors;
+
+	@Autowired
+	TransactionTemplate transactions;
 
 	private Cookie xsrf;
 
@@ -124,6 +139,37 @@ class AccountDeletionTests {
 			.andExpect(status().isOk())
 			.andExpect(header().string("HX-Redirect", "/login?deleted"));
 		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+	}
+
+	/** A check locks its monitor, then the owner through the foreign key of an alert. */
+	@Test
+	void waitsForACheckThatIsBeingRecorded() throws Exception {
+		register(EMAIL, PASSWORD);
+		long user = accounts.findByEmail(EMAIL).orElseThrow().id();
+		long monitor = jdbc
+			.sql("INSERT INTO monitors (user_id, name, url) VALUES (?, 'Shop', 'https://example.com') RETURNING id")
+			.param(user)
+			.query(Long.class)
+			.single();
+
+		CompletableFuture<Void> deletion = transactions.execute((_) -> {
+			monitors.lock(monitor);
+			var started = CompletableFuture.runAsync(() -> accounts.delete(user));
+			awaitBlockedTransaction();
+			jdbc.sql("SELECT id FROM users WHERE id = ? FOR KEY SHARE").param(user).query(Long.class).single();
+			return started;
+		});
+
+		deletion.get(10, TimeUnit.SECONDS);
+		assertThat(accounts.findByEmail(EMAIL)).isEmpty();
+	}
+
+	private void awaitBlockedTransaction() {
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		while (!jdbc.sql("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)").query(Boolean.class).single()) {
+			assertThat(Instant.now()).as("the deletion waits for the check").isBefore(deadline);
+			Thread.onSpinWait();
+		}
 	}
 
 	private ResultActions deleteAccount(Cookie session, Cookie token, String password) throws Exception {

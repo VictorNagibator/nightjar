@@ -3,6 +3,7 @@ package dev.nightjar.user;
 import java.time.ZoneId;
 import java.util.Optional;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -22,10 +23,14 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 
 	private final AccountMail mail;
 
-	UserAccounts(JdbcClient jdbc, PasswordEncoder passwordEncoder, AccountMail mail) {
+	private final ApplicationEventPublisher events;
+
+	UserAccounts(JdbcClient jdbc, PasswordEncoder passwordEncoder, AccountMail mail,
+			ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
 		this.passwordEncoder = passwordEncoder;
 		this.mail = mail;
+		this.events = events;
 	}
 
 	/**
@@ -96,6 +101,7 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 	 */
 	@Transactional
 	void delete(long userId) {
+		events.publishEvent(new AccountDeletion(userId));
 		jdbc.sql("DELETE FROM users WHERE id = ? RETURNING email")
 			.param(userId)
 			.query(String.class)

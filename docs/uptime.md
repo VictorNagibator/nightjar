@@ -61,8 +61,8 @@ period and the monitors it concerns.
 ## Status pages
 
 A user can publish up to 10 status pages (`nightjar.status-pages.max-per-user`) at
-`/status/{address}`, each showing the monitors they pick: name, current state, and
-uptime by day over 90 days. A monitor's URL is shown only if the owner ticks it;
+`/status/{address}`, each showing the monitors they pick, in the order they choose:
+name, current state, and uptime by day over 90 days. A monitor's URL is shown only if the owner ticks it;
 nothing else about the monitor or the owner is.
 
 - Public pages are the same for every visitor. Their own security chain ignores the

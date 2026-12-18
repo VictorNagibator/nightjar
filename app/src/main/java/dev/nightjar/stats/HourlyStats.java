@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  * hours are aggregated once and stored, so that months of history stay cheap to read
  * after the individual results are gone; the hours since are computed on the fly.
  * <p>
- * This module reads the tables of the checker and incident modules directly: it is a
- * read model over their data and changes nothing there but the removal of old results.
+ * This module reads the tables of the monitor, checker and incident modules directly: it
+ * is a read model over their data and changes nothing there but the removal of old results.
  */
 @Component
 class HourlyStats {
@@ -36,19 +36,34 @@ class HourlyStats {
 	 * Computes statistics for the hours from {@code :from}, which must be the start of an
 	 * hour, to {@code :to}; the last hour may be partial. Coverages of one monitor never
 	 * overlap, and neither do its incidents, so plain sums give the times. An incident
-	 * still open counts until {@code :now}.
+	 * still open counts until {@code :now}. Time under maintenance is cut out of the
+	 * coverage, so it counts neither for nor against the monitor.
 	 */
 	private static final String COMPUTE = """
 			WITH buckets AS (
 			    SELECT b AS bucket_start, LEAST(b + interval '1 hour', :to) AS bucket_end
 			    FROM generate_series(:from, :to - interval '1 microsecond', interval '1 hour') AS b
 			),
-			covered AS (
+			maintenance AS (
+			    SELECT wm.monitor_id, range_agg(tstzrange(w.starts_at, w.ends_at)) AS periods
+			    FROM maintenance_windows w
+			    JOIN maintenance_window_monitors wm ON wm.window_id = w.id
+			    WHERE w.starts_at < :to AND w.ends_at > :from
+			    GROUP BY wm.monitor_id
+			),
+			watched AS (
 			    SELECT c.monitor_id, b.bucket_start,
 			           GREATEST(c.checked_at, b.bucket_start) AS s, LEAST(c.covers_until, b.bucket_end) AS e
 			    FROM check_results c
 			    JOIN buckets b ON c.checked_at < b.bucket_end AND c.covers_until > b.bucket_start
 			    WHERE c.checked_at < :to AND c.checked_at > :from - %1$s AND c.covers_until > :from %2$s
+			),
+			covered AS (
+			    SELECT w.monitor_id, w.bucket_start, lower(period) AS s, upper(period) AS e
+			    FROM watched w
+			    LEFT JOIN maintenance m ON m.monitor_id = w.monitor_id
+			    CROSS JOIN LATERAL unnest(tstzmultirange(tstzrange(w.s, w.e))
+			        - COALESCE(m.periods, '{}'::tstzmultirange)) AS period
 			),
 			observed AS (
 			    SELECT monitor_id, bucket_start, sum(e - s) AS observed FROM covered GROUP BY monitor_id, bucket_start

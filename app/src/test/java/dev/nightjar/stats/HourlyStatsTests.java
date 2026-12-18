@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
@@ -75,6 +76,23 @@ class HourlyStatsTests {
 				new HourlyStat(START, 3_600_000, 600_000, 60, 10, 100, 100),
 				new HourlyStat(START.plus(Duration.ofHours(1)), 1_800_000, 600_000, 30, 10, 100, 100));
 		assertThat(stored().getFirst().uptime()).isEqualTo(5.0 / 6);
+	}
+
+	/**
+	 * One window covers minutes 10 to 20, another 15 to 30, within an incident from :25 to
+	 * :40: ten minutes of it are left, of the forty watched.
+	 */
+	@Test
+	void leavesMaintenanceOut() {
+		watchMinutes(0, 60, 25, 40);
+		incident(25, 40);
+		maintenance(10, 20);
+		maintenance(15, 30);
+
+		stats.aggregate(START.plus(Duration.ofMinutes(65)));
+
+		assertThat(stored()).extracting(HourlyStat::observedMs, HourlyStat::downMs)
+			.containsExactly(tuple(2_400_000L, 600_000L));
 	}
 
 	@Test
@@ -194,6 +212,17 @@ class HourlyStatsTests {
 					endMinute != null ? utc(START.plus(Duration.ofMinutes(endMinute))) : null,
 					endMinute != null ? "RECOVERED" : null)
 			.update();
+	}
+
+	private void maintenance(int startMinute, int endMinute) {
+		long window = jdbc.sql("""
+				INSERT INTO maintenance_windows (user_id, title, starts_at, ends_at)
+				VALUES (?, 'Upgrade', ?, ?) RETURNING id""")
+			.params(currentUser.id(), utc(START.plus(Duration.ofMinutes(startMinute))),
+					utc(START.plus(Duration.ofMinutes(endMinute))))
+			.query(Long.class)
+			.single();
+		jdbc.sql("INSERT INTO maintenance_window_monitors VALUES (?, ?)").params(window, monitor).update();
 	}
 
 	private long insertMonitor(long userId) {

@@ -1,0 +1,37 @@
+# Turns compose.yaml into a test stand that can run beside a development instance:
+# other ports, its own images and volumes (project nightjar-e2e), and a site that the
+# walk can break at will. scripts/e2e.sh adds this file; nothing else uses it.
+services:
+  postgres:
+    ports: !reset []
+
+  app:
+    environment:
+      NIGHTJAR_MAIL_BASE_URL: http://localhost:18080
+      # Never the real bot, even if the shell has its token.
+      NIGHTJAR_TELEGRAM_TOKEN: ""
+      # Each run registers an account; the default of 5 an hour would stop the sixth.
+      NIGHTJAR_REGISTRATION_MAXPERADDRESS: "1000"
+      # Lets webhooks reach the target. Loopback and link-local stay refused, which the
+      # walk relies on to test the SSRF protection.
+      NIGHTJAR_CHECKER_ALLOWEDNETWORKS: &private 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    ports: !override
+      - "127.0.0.1:18080:8080"
+
+  checker:
+    environment:
+      NIGHTJAR_CHECKER_ALLOWEDNETWORKS: *private
+      # "Is our own network up?" is answered inside the stand, so it needs no internet.
+      NIGHTJAR_CHECKER_CONTROLHOSTS: kafka:9092
+
+  mailpit:
+    ports: !override
+      - "127.0.0.1:18025:8025"
+
+  target:
+    image: node:24-alpine
+    command: [node, /target.mjs]
+    volumes:
+      - ./.claude/skills/full-test/scripts/target.mjs:/target.mjs:ro
+    ports:
+      - "127.0.0.1:19000:9000"

@@ -75,6 +75,17 @@
 			</tbody>
 		</table>
 	</section>
+	<form th:fragment="deletion" class="card form" hx-post="/account/delete" hx-swap="outerHTML"
+			hx-disabled-elt="find button" hx-confirm="Delete your account and everything in it, for good?">
+		<h2>Delete the account</h2>
+		<p class="muted">Deletes your monitors with their history, status pages, alerts and tokens at once. This
+			cannot be undone.</p>
+		<p class="alert" role="alert" th:if="${deletionError}" th:text="${deletionError}">The password is wrong</p>
+		<label>Your password, to confirm the deletion
+			<input type="password" name="password" autocomplete="current-password" required>
+		</label>
+		<div><button type="submit" class="danger">Delete my account</button></div>
+	</form>
 </main>
 </body>
 </html>

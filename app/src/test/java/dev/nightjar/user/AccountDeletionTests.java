@@ -1,0 +1,174 @@
+package dev.nightjar.user;
+
+import java.util.Arrays;
+
+import dev.nightjar.TestcontainersConfiguration;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Commits for real: sessions are stored in transactions of their own, which would wait
+ * for a transaction of the test forever.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class AccountDeletionTests {
+
+	private static final String EMAIL = "leaver@deletion.example.com";
+
+	private static final String OTHER = "stayer@deletion.example.com";
+
+	private static final String PASSWORD = "correct horse battery";
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	private Cookie xsrf;
+
+	@BeforeEach
+	void fetchCsrfCookie() throws Exception {
+		xsrf = mvc.perform(get("/livez")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+	}
+
+	@BeforeEach
+	@AfterEach
+	void cleanUp() {
+		jdbc.sql("DELETE FROM users WHERE email LIKE '%@deletion.example.com'").update();
+		jdbc.sql("DELETE FROM spring_session WHERE principal_name LIKE '%@deletion.example.com'").update();
+		jdbc.sql("DELETE FROM registration_attempts").update();
+		jdbc.sql("DELETE FROM login_failures").update();
+	}
+
+	@Test
+	void deletesTheAccountAndAllItsData() throws Exception {
+		register(EMAIL, PASSWORD);
+		register(OTHER, PASSWORD);
+		Cookie elsewhere = lastCookie(login(EMAIL, PASSWORD).andReturn(), "SESSION");
+		MvcResult login = login(EMAIL, PASSWORD).andReturn();
+		Cookie session = lastCookie(login, "SESSION");
+		Cookie token = lastCookie(login, "XSRF-TOKEN");
+		mvc.perform(post("/api/v1/monitors").cookie(session, token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\": \"Shop\", \"url\": \"https://example.com\"}")).andExpect(status().isCreated());
+
+		deleteAccount(session, token, "wrong password").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.detail").value("The password is wrong"));
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isOk());
+
+		deleteAccount(session, token, PASSWORD).andExpect(status().isNoContent());
+
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/v1/auth/me").cookie(elsewhere)).andExpect(status().isUnauthorized());
+		login(EMAIL, PASSWORD).andExpect(status().isUnauthorized());
+		login(OTHER, PASSWORD).andExpect(status().isNoContent());
+		assertThat(jdbc.sql("SELECT count(*) FROM monitors WHERE name = 'Shop'").query(Long.class).single()).isZero();
+	}
+
+	/** A stolen session must not make up for the limit on logins. */
+	@Test
+	void limitsGuessesAtThePasswordOfASession() throws Exception {
+		register(EMAIL, PASSWORD);
+		MvcResult login = login(EMAIL, PASSWORD).andReturn();
+		Cookie session = lastCookie(login, "SESSION");
+		Cookie token = lastCookie(login, "XSRF-TOKEN");
+		for (int i = 0; i < 5; i++) {
+			deleteAccount(session, token, "wrong password").andExpect(status().isForbidden());
+		}
+
+		deleteAccount(session, token, PASSWORD).andExpect(status().isTooManyRequests())
+			.andExpect(header().string("Retry-After", matchesPattern("\\d+")));
+	}
+
+	@Test
+	void deletesTheAccountOnItsPage() throws Exception {
+		register(EMAIL, PASSWORD);
+		MvcResult login = login(EMAIL, PASSWORD).andReturn();
+		Cookie session = lastCookie(login, "SESSION");
+		Cookie token = lastCookie(login, "XSRF-TOKEN");
+
+		mvc.perform(post("/account/delete").cookie(session, token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.param("password", "wrong password"))
+			.andExpect(status().isForbidden())
+			.andExpect(content().string(containsString("The password is wrong")));
+		mvc.perform(post("/account/delete").cookie(session, token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.param("password", PASSWORD))
+			.andExpect(status().isOk())
+			.andExpect(header().string("HX-Redirect", "/login?deleted"));
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+	}
+
+	private ResultActions deleteAccount(Cookie session, Cookie token, String password) throws Exception {
+		return mvc.perform(post("/api/v1/auth/me/deletion").cookie(session, token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"password\": \"" + password + "\"}"));
+	}
+
+	private ResultActions register(String email, String password) throws Exception {
+		return register(email, password, "127.0.0.1");
+	}
+
+	private ResultActions register(String email, String password, String clientAddress) throws Exception {
+		return mvc.perform(post("/api/v1/auth/register").with((request) -> {
+			request.setRemoteAddr(clientAddress);
+			return request;
+		}).cookie(xsrf)
+			.header("X-XSRF-TOKEN", xsrf.getValue())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body(email, password)));
+	}
+
+	private ResultActions login(String email, String password) throws Exception {
+		return login(email, password, "127.0.0.1");
+	}
+
+	private ResultActions login(String email, String password, String clientAddress) throws Exception {
+		return mvc.perform(post("/api/v1/auth/login").with((request) -> {
+			request.setRemoteAddr(clientAddress);
+			return request;
+		}).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()).param("email", email).param("password", password));
+	}
+
+	/** A cookie may be cleared and then set again: the last one wins, as in a browser. */
+	private static Cookie lastCookie(MvcResult result, String name) {
+		return Arrays.stream(result.getResponse().getCookies())
+			.filter((cookie) -> cookie.getName().equals(name))
+			.reduce((first, second) -> second)
+			.orElseThrow();
+	}
+
+	private static String body(String email, String password) {
+		return """
+				{"email": "%s", "password": "%s"}""".formatted(email, password);
+	}
+
+}

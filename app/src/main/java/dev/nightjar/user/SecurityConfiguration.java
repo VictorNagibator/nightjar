@@ -79,7 +79,7 @@ class SecurityConfiguration {
 	/**
 	 * API requests with a bearer token: no session, so no CSRF token either, since the
 	 * browser never adds the header by itself. A session cookie sent along is ignored.
-	 * Tokens cannot manage tokens: a stolen one cannot make itself a successor.
+	 * Tokens cannot delete the account, nor manage tokens: a stolen one cannot make itself a successor.
 	 */
 	@Bean
 	@Order(Ordered.HIGHEST_PRECEDENCE + 2)
@@ -88,7 +88,8 @@ class SecurityConfiguration {
 		var problems = new ProblemResponses(resolver);
 		RequestMatcher api = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
 		http.securityMatcher((request) -> ApiTokenFilter.hasBearerToken(request) && api.matches(request))
-			.authorizeHttpRequests((requests) -> requests.requestMatchers("/api/v1/auth/tokens", "/api/v1/auth/tokens/**")
+			.authorizeHttpRequests((requests) -> requests
+				.requestMatchers("/api/v1/auth/tokens", "/api/v1/auth/tokens/**", "/api/v1/auth/me/deletion")
 				.denyAll()
 				.anyRequest()
 				.authenticated())
@@ -101,7 +102,7 @@ class SecurityConfiguration {
 				.authenticationEntryPoint((request, response, ex) -> problems.send(request, response,
 						ApiTokenFilter.invalidToken()))
 				.accessDeniedHandler((request, response, ex) -> problems.send(request, response, HttpStatus.FORBIDDEN,
-						"API tokens cannot manage API tokens: sign in to do that")))
+						"API tokens cannot do this: sign in instead")))
 			.headers((headers) -> headers
 				.contentSecurityPolicy((csp) -> csp.policyDirectives(ContentSecurityPolicy.DIRECTIVES)));
 		return http.build();

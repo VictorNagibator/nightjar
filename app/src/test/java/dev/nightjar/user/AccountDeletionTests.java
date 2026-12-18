@@ -32,6 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -162,6 +163,17 @@ class AccountDeletionTests {
 
 		deletion.get(10, TimeUnit.SECONDS);
 		assertThat(accounts.findByEmail(EMAIL)).isEmpty();
+	}
+
+	/** As when a login under way stores its session just after the deletion. */
+	@Test
+	void refusesASessionThatOutlivedItsAccount() throws Exception {
+		register(EMAIL, PASSWORD);
+		Cookie session = lastCookie(login(EMAIL, PASSWORD).andReturn(), "SESSION");
+		jdbc.sql("DELETE FROM users WHERE email = ?").param(EMAIL).update();
+
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+		mvc.perform(get("/account").cookie(session)).andExpect(redirectedUrl("/login"));
 	}
 
 	private void awaitBlockedTransaction() {

@@ -62,6 +62,10 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 			.optional();
 	}
 
+	boolean exists(long userId) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)").param(userId).query(Boolean.class).single();
+	}
+
 	boolean isVerified(long userId) {
 		return jdbc.sql("SELECT email_verified_at IS NOT NULL FROM users WHERE id = ?")
 			.param(userId)

@@ -67,7 +67,8 @@ Users delete their account on the Account page or through the [API](api.md).
   same [limits](#limits). An API token cannot do it.
 - The account goes with everything in it, in one transaction: monitors, their checks,
   statistics and incidents, maintenance, status pages, alert settings, alerts waiting to
-  be sent, and API tokens. Every session ends.
+  be sent, and API tokens. Every session ends; one that a login under way stores just
+  after is refused, as each request checks that the account of its session still exists.
 - A status page may still be served from a cache for a minute, or for as long as a proxy
   in front keeps it.
 - Nothing is kept back, and nothing can be restored, except from your own backups of the

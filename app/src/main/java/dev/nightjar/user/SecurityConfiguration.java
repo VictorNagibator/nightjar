@@ -31,6 +31,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -110,7 +111,8 @@ class SecurityConfiguration {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http,
-			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, LoginThrottle throttle) {
+			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, LoginThrottle throttle,
+			UserAccounts accounts) {
 		var problems = new ProblemResponses(resolver);
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/register").permitAll()
@@ -157,6 +159,7 @@ class SecurityConfiguration {
 				}
 				response.setStatus(HttpStatus.NO_CONTENT.value());
 			}));
+		http.addFilterAfter(new DeletedAccountFilter(accounts), SecurityContextHolderFilter.class);
 		http.csrf((csrf) -> csrf.spa());
 		http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 		http.exceptionHandling((exceptions) -> exceptions

@@ -178,7 +178,7 @@ class MaintenanceWindows {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Around around(long monitorId, Instant at) {
 		return jdbc.sql("""
-				SELECT COALESCE(bool_or(w.ends_at > :at), false) AS running,
+				SELECT max(w.ends_at) FILTER (WHERE w.ends_at > :at) AS running_until,
 				       max(w.ends_at) FILTER (WHERE w.ends_at <= :at) AS last_end
 				FROM maintenance_window_monitors wm
 				JOIN maintenance_windows w ON w.id = wm.window_id
@@ -186,8 +186,7 @@ class MaintenanceWindows {
 				""")
 			.param("monitor", monitorId)
 			.param("at", utc(at))
-			.query((rs, _) -> new Around(rs.getBoolean("running"),
-					Optional.ofNullable(rs.getObject("last_end", OffsetDateTime.class)).map(OffsetDateTime::toInstant)))
+			.query((rs, _) -> new Around(optionalInstant(rs, "running_until"), optionalInstant(rs, "last_end")))
 			.single();
 	}
 
@@ -225,15 +224,19 @@ class MaintenanceWindows {
 		return rs.getObject(column, OffsetDateTime.class).toInstant();
 	}
 
+	private static Optional<Instant> optionalInstant(ResultSet rs, String column) throws SQLException {
+		return Optional.ofNullable(rs.getObject(column, OffsetDateTime.class)).map(OffsetDateTime::toInstant);
+	}
+
 	private static OffsetDateTime utc(Instant instant) {
 		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 	/**
-	 * @param running whether the check fell into a window
+	 * @param runningUntil when the window that the check fell into ends, if it did
 	 * @param lastEnd when the latest window before the check ended
 	 */
-	record Around(boolean running, Optional<Instant> lastEnd) {
+	record Around(Optional<Instant> runningUntil, Optional<Instant> lastEnd) {
 	}
 
 }

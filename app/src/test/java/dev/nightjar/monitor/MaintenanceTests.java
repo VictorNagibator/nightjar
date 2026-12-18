@@ -11,6 +11,7 @@ import com.jayway.jsonpath.JsonPath;
 import dev.nightjar.TestcontainersConfiguration;
 import dev.nightjar.user.CurrentUser;
 import dev.nightjar.user.WithUser;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +59,9 @@ class MaintenanceTests {
 
 	@Autowired
 	MaintenanceWindows windows;
+
+	@Autowired
+	EntityManager entityManager;
 
 	private long monitor;
 
@@ -153,6 +157,30 @@ class MaintenanceTests {
 		assertThat(monitors.recordOutcome(target(), new CheckOutcome(now.minusSeconds(601), "Timeout"))).isPresent();
 	}
 
+	/** The claim has already planned the next check a whole interval ahead. */
+	@Test
+	void checksAgainAtTheEndOfTheMaintenanceThatACheckFellInto() {
+		planNextCheckInADay();
+		window(-600, 600);
+
+		monitors.recordOutcome(target(), new CheckOutcome(now, "Timeout"));
+		entityManager.flush();
+
+		assertThat(nextCheckAt()).isEqualTo(now.plusSeconds(600));
+	}
+
+	/** A checker whose clock is behind reports a check after the maintenance as one during it. */
+	@Test
+	void checksAgainSoonWhenTheMaintenanceIsOverByTheTimeOfTheReport() {
+		planNextCheckInADay();
+		window(-600, -1);
+
+		assertThat(monitors.recordOutcome(target(), new CheckOutcome(now.minusSeconds(2), null))).isEmpty();
+		entityManager.flush();
+
+		assertThat(nextCheckAt()).isBetween(now.plus(Monitor.RECHECK_DELAY), now.plusSeconds(60));
+	}
+
 	@Test
 	void startsCountingFailuresAgainAfterTheMaintenance() {
 		monitors.recordOutcome(target(), new CheckOutcome(now.minusSeconds(700), "Timeout"));
@@ -190,6 +218,12 @@ class MaintenanceTests {
 
 	private CheckTarget target() {
 		return new CheckTarget(monitor, "https://example.com", CheckMethod.GET, 10_000, 200, null, null);
+	}
+
+	private void planNextCheckInADay() {
+		jdbc.sql("UPDATE monitors SET interval_sec = 86400, next_check_at = ? WHERE id = ?")
+			.params(utc(now.plus(Duration.ofDays(1))), monitor)
+			.update();
 	}
 
 	private Instant nextCheckAt() {

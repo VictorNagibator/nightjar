@@ -104,7 +104,8 @@ public class Monitors {
 			return Optional.empty();
 		}
 		MaintenanceWindows.Around around = maintenance.around(target.monitorId(), outcome.checkedAt());
-		if (around.running()) {
+		if (around.runningUntil().isPresent()) {
+			monitor.checkAfterMaintenance(around.runningUntil().get(), clock.instant());
 			return Optional.empty();
 		}
 		around.lastEnd().ifPresent(monitor::forgetFailuresBefore);

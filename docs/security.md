@@ -59,6 +59,20 @@ passwords cannot be reset.
   since the link arrived there.
 - Accounts made before confirmation existed count as confirmed.
 
+## Deleting an account
+
+Users delete their account on the Account page or through the [API](api.md).
+
+- It takes the password, not only a session. Wrong ones count as failed logins, with the
+  same [limits](#limits). An API token cannot do it.
+- The account goes with everything in it, in one transaction: monitors, their checks,
+  statistics and incidents, maintenance, status pages, alert settings, alerts waiting to
+  be sent, and API tokens. Every session ends.
+- A status page may still be served from a cache for a minute, or for as long as a proxy
+  in front keeps it.
+- Nothing is kept back, and nothing can be restored, except from your own backups of the
+  database.
+
 ## Protection against SSRF
 
 Anyone can make the checker send requests, so it must not reach what lies behind it:

@@ -225,6 +225,23 @@ class BrowserTests {
 		page.waitForURL("**/monitors/*");
 	}
 
+	/** Without method="post" the browser itself would send the form as a GET, password and all. */
+	@Test
+	void keepsThePasswordOutOfTheAddressWithoutScripts() {
+		try (BrowserContext plain = browser.newContext(new Browser.NewContextOptions()
+			.setBaseURL("http://localhost:" + port)
+			.setJavaScriptEnabled(false))) {
+			Page login = plain.newPage();
+			login.navigate("/login");
+			login.getByLabel("Email").fill("somebody@example.com");
+			login.getByLabel("Password").fill("a-secret-passphrase");
+			var request = login.waitForRequest("**/login*", () -> login
+				.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click());
+			assertThat(request.method()).isEqualTo("POST");
+			assertThat(request.url()).doesNotContain("a-secret-passphrase");
+		}
+	}
+
 	/** Swagger UI runs under the same Content Security Policy as the pages. */
 	@Test
 	void showsTheApiInSwaggerUi() {

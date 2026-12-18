@@ -6,7 +6,7 @@
 <body>
 <main class="narrow">
 	<h1>Create an account</h1>
-	<form th:fragment="form" class="card form" hx-post="/register" hx-swap="outerHTML" hx-disabled-elt="find button"
+	<form th:fragment="form" method="post" class="card form" hx-post="/register" hx-swap="outerHTML" hx-disabled-elt="find button"
 			th:with="emailError=${errors != null ? errors['email'] : null},
 				passwordError=${errors != null ? errors['password'] : null}">
 		<p class="alert" role="alert" th:if="${alert}" th:text="${alert}">Too many attempts</p>

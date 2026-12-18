@@ -6,7 +6,7 @@
 <body>
 <main class="medium">
 	<h1>Account</h1>
-	<form th:fragment="form" class="card form" hx-post="/account" hx-swap="outerHTML" hx-disabled-elt="find button">
+	<form th:fragment="form" method="post" class="card form" hx-post="/account" hx-swap="outerHTML" hx-disabled-elt="find button">
 		<h2>Time zone</h2>
 		<p class="muted">Days start at midnight in this zone: in daily uptime, on your status pages and in
 			alerts. Pages show every time in it.</p>
@@ -41,7 +41,7 @@
 			</div>
 		</div>
 		<p class="alert" role="alert" th:if="${tokenError}" th:text="${tokenError}">Name the token</p>
-		<form class="row" hx-post="/account/tokens" hx-target="#api-tokens" hx-swap="outerHTML"
+		<form method="post" class="row" hx-post="/account/tokens" hx-target="#api-tokens" hx-swap="outerHTML"
 				hx-disabled-elt="find button">
 			<label class="grow">Name
 				<input name="name" required maxlength="100" placeholder="Deploy script">
@@ -77,7 +77,7 @@
 			</tbody>
 		</table>
 	</section>
-	<form th:fragment="deletion" class="card form" hx-post="/account/delete" hx-swap="outerHTML"
+	<form th:fragment="deletion" method="post" class="card form" hx-post="/account/delete" hx-swap="outerHTML"
 			hx-disabled-elt="find button" hx-confirm="Delete your account and everything in it, for good?">
 		<h2>Delete the account</h2>
 		<p class="muted">Deletes your monitors with their history, status pages, alerts and tokens at once. This

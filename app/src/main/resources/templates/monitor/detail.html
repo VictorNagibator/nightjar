@@ -54,7 +54,7 @@
 	<section class="card">
 		<h2>Settings</h2>
 		<p class="muted">Changing what is checked (address, method, expected status or texts) starts the history of the monitor over.</p>
-		<form th:fragment="settings-form" class="form" hx-swap="outerHTML" hx-disabled-elt="find button"
+		<form th:fragment="settings-form" method="post" class="form" hx-swap="outerHTML" hx-disabled-elt="find button"
 				th:attr="hx-post=|/monitors/${monitor.id()}|"
 				th:with="values=${form != null ? form : monitor},
 					nameError=${errors != null ? errors['name'] : null},

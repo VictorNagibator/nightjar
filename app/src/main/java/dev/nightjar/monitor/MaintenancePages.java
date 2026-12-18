@@ -18,6 +18,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -110,7 +111,8 @@ class MaintenancePages {
 	 * @param startsAt null for now
 	 * @param monitor the monitors to leave unchecked
 	 */
-	record PlanForm(@NotBlank @Size(max = 100) String title,
+	record PlanForm(@NotBlank @Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*",
+			message = "must not contain control characters") String title,
 			@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startsAt,
 			@NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endsAt, Set<Long> monitor) {
 

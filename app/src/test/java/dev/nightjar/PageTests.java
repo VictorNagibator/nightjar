@@ -192,6 +192,9 @@ class PageTests {
 		mvc.perform(htmx(post("/maintenance")).with(xsrf()).param("title", "").param("endsAt", end.toString()))
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(content().string(containsString("Title:")));
+		mvc.perform(htmx(post("/maintenance")).with(xsrf()).param("title", "Up\0grade").param("endsAt", end.toString()))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(containsString("Title: must not contain control characters")));
 		mvc.perform(htmx(post("/maintenance")).with(xsrf()).param("title", "Upgrade").param("endsAt", end.toString()))
 			.andExpect(status().isBadRequest())
 			.andExpect(content().string(containsString("Choose at least one monitor")));

@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
@@ -64,7 +65,8 @@ class MaintenanceController {
 	}
 
 	/** @param startsAt null for now */
-	record PlanRequest(@NotBlank @Size(max = 100) String title, Instant startsAt, @NotNull Instant endsAt,
+	record PlanRequest(@NotBlank @Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*",
+			message = "must not contain control characters") String title, Instant startsAt, @NotNull Instant endsAt,
 			@NotEmpty Set<@NotNull Long> monitorIds) {
 	}
 

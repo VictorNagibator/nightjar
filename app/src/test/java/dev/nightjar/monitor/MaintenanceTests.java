@@ -100,6 +100,14 @@ class MaintenanceTests {
 			.andExpect(status().isBadRequest());
 	}
 
+	/** PostgreSQL cannot store the NUL character at all. */
+	@Test
+	void refusesControlCharactersInTheTitle() throws Exception {
+		mvc.perform(post(PATH).with(xsrf()).contentType(MediaType.APPLICATION_JSON).content("""
+				{"title": "Up\\u0000grade", "endsAt": "%s", "monitorIds": [%d]}"""
+			.formatted(now.plusSeconds(3_600), monitor))).andExpect(status().isBadRequest());
+	}
+
 	@Test
 	void refusesMoreWindowsThanAllowed() throws Exception {
 		for (int i = 0; i < 20; i++) {

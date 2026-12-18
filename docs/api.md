@@ -27,7 +27,9 @@ the operations still need a session.
 | `PUT /api/v1/monitors/{id}` | Replace all settings; `enabled: false` pauses. Omitted or empty texts are no longer checked |
 | `DELETE /api/v1/monitors/{id}` | Delete with its history |
 | `GET /api/v1/monitors/{id}/checks?limit=50&before=<time>` | Check history, newest first; pass `nextBefore` as `before` for the next page |
-| `GET /api/v1/monitors/{id}/incidents?limit=50&before=<id>` | Incidents, newest first |
+| `GET /api/v1/monitors/{id}/incidents?limit=50&before=<id>` | Incidents, newest first, with their `notes` |
+| `POST /api/v1/monitors/{id}/incidents/{incidentId}/notes` | Publish an update on the incident on [status pages](uptime.md#updates-on-incidents): `text`, up to 1000 characters |
+| `DELETE /api/v1/monitors/{id}/incidents/{incidentId}/notes/{noteId}` | Delete an update |
 | `GET /api/v1/monitors/{id}/uptime` | Uptime over the last 24 hours, 7, 30 and 90 days |
 | `GET /api/v1/monitors/{id}/stats?from=<time>&to=<time>` | Hourly uptime, checks and latency (average, p95), up to 90 days; the last 24 hours by default |
 | `POST /api/v1/maintenance` | Plan maintenance: `title`, `endsAt`, `monitorIds`, optionally `startsAt` (now by default); see [Maintenance](uptime.md#maintenance) |

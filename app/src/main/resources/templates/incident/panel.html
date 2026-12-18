@@ -7,6 +7,7 @@
 				<th scope="col" class="right">Lasted</th>
 				<th scope="col">Outcome</th>
 				<th scope="col">Cause</th>
+				<th scope="col">For visitors</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -18,6 +19,9 @@
 					<span th:unless="${incident.open()}" th:text="${incident.outcome()}">Recovered</span>
 				</td>
 				<td th:text="${incident.cause()}">Connection failed</td>
+				<td th:with="written=${notes[incident.id()]}"><a
+					th:href="@{/monitors/{id}/incidents/{incident}(id=${monitorId},incident=${incident.id()})}"
+					th:text="${written == null ? 'Write an update' : 'Updates: ' + written.size()}">Write an update</a></td>
 			</tr>
 		</tbody>
 	</table>

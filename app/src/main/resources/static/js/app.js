@@ -175,10 +175,28 @@
 		});
 	};
 
+	// Rows of a form whose order is posted with it, such as the monitors of a status page.
+	const offerMoves = (root) => {
+		root.querySelectorAll('button[data-move]').forEach((button) => {
+			button.addEventListener('click', () => {
+				const row = button.closest('tr');
+				if (button.dataset.move === 'up') {
+					row.previousElementSibling?.before(row);
+				}
+				else {
+					row.nextElementSibling?.after(row);
+				}
+				// Moving the row drops the focus.
+				button.focus();
+			});
+		});
+	};
+
 	const initialize = (root) => {
 		localizeTimes(root);
 		offerBrowserZone(root);
 		offerCopy(root);
+		offerMoves(root);
 		root.querySelectorAll('canvas[data-latency-chart]').forEach(drawLatency);
 	};
 

@@ -61,9 +61,10 @@ period and the monitors it concerns.
 ## Status pages
 
 A user can publish up to 10 status pages (`nightjar.status-pages.max-per-user`) at
-`/status/{address}`, each showing the monitors they pick: name, current state, and
-uptime by day over 90 days. A monitor's URL is shown only if the owner ticks it;
-nothing else about the monitor or the owner is.
+`/status/{address}`, each showing the monitors they pick, in the order they choose:
+name, current state, and uptime by day over 90 days. A monitor's URL is shown only if the owner ticks it;
+besides that, only the [updates on incidents](#updates-on-incidents) that the owner
+writes.
 
 - Public pages are the same for every visitor. Their own security chain ignores the
   session and sets no cookie, so they carry `Cache-Control: public` and a proxy or CDN
@@ -78,6 +79,20 @@ nothing else about the monitor or the owner is.
   answer is 429 with `Retry-After`.
 - The page reads monitors through the owner, so a monitor that changed hands drops
   off the page.
+
+### Updates on incidents
+
+The owner of a monitor can write updates on its incidents, from the list of incidents on
+the monitor's page or through the [API](api.md), such as what is being done and when the
+service should be back.
+
+- Every status page with the monitor shows them, newest first, with the times of the
+  incident but never its cause: while it lasts, and for a week after it ended.
+- An incident cancelled by a change to the monitor appears as no longer tracked rather
+  than over, because the service may still be down.
+- An incident without updates is not shown, only its downtime in the uptime by day.
+- Updates are plain text of up to 1000 characters, at most 50 for each incident. They
+  cannot be edited, but deleted and written again.
 
 ## Time zones
 

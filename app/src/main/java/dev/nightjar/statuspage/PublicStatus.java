@@ -3,13 +3,14 @@ package dev.nightjar.statuspage;
 import java.time.Instant;
 import java.util.List;
 
+import dev.nightjar.incident.IncidentNotes;
 import dev.nightjar.monitor.MonitorState;
 import dev.nightjar.stats.UptimeHistory;
 
 /**
  * What a public status page shows: the page's title and, for each monitor, its name,
- * its address if the owner chose to show it, its state and its uptime by day. Nothing
- * else about the owner or the monitors.
+ * its address if the owner chose to show it, its state, its uptime by day and the
+ * incidents that the owner wrote about. Nothing else about the owner or the monitors.
  */
 record PublicStatus(String title, Instant updatedAt, String timeZone, String overallLevel, String overallText,
 		int days, List<Service> services) {
@@ -38,9 +39,11 @@ record PublicStatus(String title, Instant updatedAt, String timeZone, String ove
 	}
 
 	/** @param url null unless the owner chose to show it */
-	record Service(String name, String url, String statusClass, String statusLabel, UptimeHistory.History history) {
+	record Service(String name, String url, String statusClass, String statusLabel, UptimeHistory.History history,
+			List<IncidentNotes.Published> incidents) {
 
-		static Service of(MonitorState monitor, boolean showUrl, UptimeHistory.History history) {
+		static Service of(MonitorState monitor, boolean showUrl, UptimeHistory.History history,
+				List<IncidentNotes.Published> incidents) {
 			String statusClass;
 			String statusLabel;
 			if (!monitor.enabled()) {
@@ -59,7 +62,8 @@ record PublicStatus(String title, Instant updatedAt, String timeZone, String ove
 					case PENDING -> "Checking";
 				};
 			}
-			return new Service(monitor.name(), showUrl ? monitor.url() : null, statusClass, statusLabel, history);
+			return new Service(monitor.name(), showUrl ? monitor.url() : null, statusClass, statusLabel, history,
+					incidents);
 		}
 
 	}

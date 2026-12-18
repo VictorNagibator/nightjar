@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
  * The settings of a status page as the forms post them. The monitors are absent from the
  * form that creates a page.
  * @param slug the last part of the page's address; letters are lower-cased
- * @param monitor the monitors to show
+ * @param monitor the monitors to show, in this order
  * @param showUrl the monitors whose address to show as well
  */
 record StatusPageForm(@NotBlank @Size(max = 100) String title,

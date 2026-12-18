@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.stringContainsInOrder;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -189,6 +190,41 @@ class StatusPageTests {
 	}
 
 	@Test
+	void showsOnlyIncidentsThatTheOwnerWroteAbout() throws Exception {
+		long page = insertPage(currentUser.id(), slug);
+		jdbc.sql("INSERT INTO status_page_monitors (status_page_id, monitor_id) VALUES (?, ?), (?, ?)")
+			.params(page, shop, page, blog)
+			.update();
+		insertIncident(blog, "Silent cause", "now()");
+		long recent = insertIncident(shop, "Private cause", "now() - interval '6 days'");
+		long old = insertIncident(shop, "Private cause", "now() - interval '8 days'");
+		jdbc.sql("INSERT INTO incident_notes (incident_id, text, created_at) VALUES (?, 'Disk <full>', now()), (?, 'Old', now())")
+			.params(recent, old)
+			.update();
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous()))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("Disk &lt;full&gt;"), containsString("Incident, over"),
+					not(containsString("Ongoing incident")), not(containsString(">Old<")), not(containsString("cause")))));
+	}
+
+	@Test
+	void doesNotSayThatACancelledIncidentIsOver() throws Exception {
+		long page = insertPage(currentUser.id(), slug);
+		jdbc.sql("INSERT INTO status_page_monitors (status_page_id, monitor_id) VALUES (?, ?)").params(page, shop).update();
+		long cancelled = insertIncident(shop, "Timeout", "now()");
+		jdbc.sql("UPDATE incidents SET resolution = 'CANCELLED' WHERE id = ?").param(cancelled).update();
+		jdbc.sql("INSERT INTO incident_notes (incident_id, text, created_at) VALUES (?, 'On it', now())")
+			.param(cancelled)
+			.update();
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous()))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("On it"), containsString("Incident, no longer tracked"),
+					containsString(", tracked until "), not(containsString("Incident, over")))));
+	}
+
+	@Test
 	void hidesPagesThatDoNotExist() throws Exception {
 		mvc.perform(get("/status/{slug}", slug).with(anonymous())).andExpect(status().isNotFound());
 		mvc.perform(get("/status/{slug}", "Not a page").with(anonymous())).andExpect(status().isNotFound());
@@ -219,6 +255,22 @@ class StatusPageTests {
 	}
 
 	@Test
+	void keepsTheOrderTheOwnerChose() throws Exception {
+		long page = insertPage(currentUser.id(), slug);
+
+		// By name, Blog would come first.
+		mvc.perform(htmx(post("/status-pages/{id}", page)).with(xsrf())
+			.param("title", "Acme status")
+			.param("slug", slug)
+			.param("monitor", String.valueOf(shop), String.valueOf(blog))).andExpect(status().isOk());
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous()))
+			.andExpect(content().string(stringContainsInOrder("<h2>Shop</h2>", "<h2>Blog</h2>")));
+		mvc.perform(get("/status-pages/{id}", page))
+			.andExpect(content().string(stringContainsInOrder(">Shop</label>", ">Blog</label>")));
+	}
+
+	@Test
 	void editsAPage() throws Exception {
 		long page = insertPage(currentUser.id(), slug);
 		jdbc.sql("INSERT INTO status_page_monitors (status_page_id, monitor_id, show_url) VALUES (?, ?, true)")
@@ -234,6 +286,15 @@ class StatusPageTests {
 	private long insertPage(long userId, String slug) {
 		return jdbc.sql("INSERT INTO status_pages (user_id, slug, title) VALUES (?, ?, 'Acme status') RETURNING id")
 			.params(userId, slug)
+			.query(Long.class)
+			.single();
+	}
+
+	private long insertIncident(long monitor, String cause, String resolvedAt) {
+		return jdbc.sql("""
+				INSERT INTO incidents (monitor_id, started_at, resolved_at, resolution, cause)
+				VALUES (?, now() - interval '9 days', %s, 'RECOVERED', ?) RETURNING id""".formatted(resolvedAt))
+			.params(monitor, cause)
 			.query(Long.class)
 			.single();
 	}

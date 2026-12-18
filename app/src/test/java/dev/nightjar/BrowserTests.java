@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Dialog;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
@@ -16,10 +17,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +44,9 @@ class BrowserTests {
 
 	@LocalServerPort
 	int port;
+
+	@Autowired
+	JdbcClient jdbc;
 
 	private BrowserContext context;
 
@@ -120,9 +126,64 @@ class BrowserTests {
 		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("All monitors")).click();
 		assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Shop"))).isVisible();
 
+		addMonitor("Blog");
+		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Status pages")).click();
+		page.getByLabel("Title").fill("Acme status");
+		page.getByLabel("Address").fill("acme-" + UUID.randomUUID().toString().substring(0, 8));
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create page")).click();
+		page.waitForURL("**/status-pages/*");
+		assertThat(page.locator("tbody label.plain:not(.inline)")).hasText(new String[] { "Blog", "Shop" });
+		page.getByLabel("Blog", new Page.GetByLabelOptions().setExact(true)).check();
+		page.getByLabel("Shop", new Page.GetByLabelOptions().setExact(true)).check();
+		page.getByLabel("Move Shop up").click();
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save")).click();
+		page.waitForURL("**/status-pages/*?saved");
+		assertThat(page.locator("tbody label.plain:not(.inline)")).hasText(new String[] { "Shop", "Blog" });
+
 		// Registration took the browser's time zone.
 		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(email)).click();
 		assertThat(page.getByLabel("Time zone")).hasValue("Asia/Novosibirsk");
+
+		deletingAnUpdateKeepsWhatIsBeingTyped();
+	}
+
+	private void deletingAnUpdateKeepsWhatIsBeingTyped() {
+		addMonitor("Api");
+		long monitor = Long.parseLong(page.url().replaceAll(".*/monitors/(\\d+).*", "$1"));
+		long incident = jdbc
+			.sql("INSERT INTO incidents (monitor_id, started_at, cause) VALUES (?, now(), 'Timeout') RETURNING id")
+			.param(monitor)
+			.query(Long.class)
+			.single();
+		page.onDialog(Dialog::accept);
+		page.navigate("/monitors/" + monitor + "/incidents/" + incident);
+		Locator text = page.getByLabel("Update", new Page.GetByLabelOptions().setExact(true));
+		Locator updates = page.locator(".note-text");
+		for (String update : List.of("Back by 15:00", "Back by 16:00")) {
+			text.fill(update);
+			page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Publish")).click();
+			assertThat(updates.first()).hasText(update);
+		}
+
+		text.fill("Back by 17:00");
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Delete")).first().click();
+		assertThat(updates).hasText(new String[] { "Back by 15:00" });
+		assertThat(text).hasValue("Back by 17:00");
+
+		// Already deleted elsewhere, such as in another tab.
+		jdbc.sql("DELETE FROM incident_notes WHERE incident_id = ?").param(incident).update();
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Delete")).click();
+		assertThat(updates).hasCount(0);
+		assertThat(text).hasValue("Back by 17:00");
+		assertThat(page.getByText("Not found")).hasCount(0);
+	}
+
+	private void addMonitor(String name) {
+		page.navigate("/");
+		page.getByLabel("Name").fill(name);
+		page.getByLabel("URL").fill("https://" + name.toLowerCase() + ".example.com/");
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Add monitor")).click();
+		page.waitForURL("**/monitors/*");
 	}
 
 	/** Swagger UI runs under the same Content Security Policy as the pages. */

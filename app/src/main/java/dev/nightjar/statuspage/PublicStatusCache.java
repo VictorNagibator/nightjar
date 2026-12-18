@@ -1,6 +1,7 @@
 package dev.nightjar.statuspage;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Collections;
@@ -14,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import dev.nightjar.incident.IncidentNotes;
 import dev.nightjar.monitor.MonitorState;
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.stats.UptimeHistory;
@@ -34,6 +36,9 @@ class PublicStatusCache {
 	/** Days of the uptime strip. */
 	static final int DAYS = 90;
 
+	/** How long a page keeps an incident that its owner wrote about after it ended. */
+	static final Duration INCIDENTS_SHOWN = Duration.ofDays(7);
+
 	/** Pages kept, the least recently used dropped first. */
 	static final int MAX_PAGES = 10_000;
 
@@ -53,17 +58,20 @@ class PublicStatusCache {
 
 	private final UptimeHistory uptime;
 
+	private final IncidentNotes incidents;
+
 	private final UserTimeZones timeZones;
 
 	private final StatusPageProperties properties;
 
 	private final Clock clock;
 
-	PublicStatusCache(StatusPages statusPages, Monitors monitors, UptimeHistory uptime, UserTimeZones timeZones,
-			StatusPageProperties properties, Clock clock) {
+	PublicStatusCache(StatusPages statusPages, Monitors monitors, UptimeHistory uptime, IncidentNotes incidents,
+			UserTimeZones timeZones, StatusPageProperties properties, Clock clock) {
 		this.statusPages = statusPages;
 		this.monitors = monitors;
 		this.uptime = uptime;
+		this.incidents = incidents;
 		this.timeZones = timeZones;
 		this.properties = properties;
 		this.clock = clock;
@@ -135,16 +143,23 @@ class PublicStatusCache {
 
 	private Optional<PublicStatus> load(String slug) {
 		return statusPages.findBySlug(slug).map((page) -> {
-			Map<Long, Boolean> showUrl = statusPages.entries(page.id())
-				.stream()
-				.collect(Collectors.toMap(StatusPage.Entry::monitorId, StatusPage.Entry::showUrl));
+			List<StatusPage.Entry> entries = statusPages.entries(page.id());
 			// Scoped to the owner: a monitor that changed hands is not shown.
-			List<MonitorState> shown = monitors.findOwned(page.userId(), showUrl.keySet());
+			Map<Long, MonitorState> shown = monitors
+				.findOwned(page.userId(), entries.stream().map(StatusPage.Entry::monitorId).toList())
+				.stream()
+				.collect(Collectors.toMap(MonitorState::id, Function.identity()));
+			Map<Long, List<IncidentNotes.Published>> published = incidents
+				.published(shown.keySet(), clock.instant().minus(INCIDENTS_SHOWN))
+				.stream()
+				.collect(Collectors.groupingBy(IncidentNotes.Published::monitorId));
 			// The owner's days, the same for every visitor, so that the page can be cached.
 			ZoneId zone = timeZones.of(page.userId());
-			List<PublicStatus.Service> services = shown.stream()
-				.map((monitor) -> PublicStatus.Service.of(monitor, showUrl.get(monitor.id()),
-						uptime.lastDays(monitor.id(), DAYS, zone)))
+			List<PublicStatus.Service> services = entries.stream()
+				.filter((entry) -> shown.containsKey(entry.monitorId()))
+				.map((entry) -> PublicStatus.Service.of(shown.get(entry.monitorId()), entry.showUrl(),
+						uptime.lastDays(entry.monitorId(), DAYS, zone),
+						published.getOrDefault(entry.monitorId(), List.of())))
 				.toList();
 			return PublicStatus.of(page.title(), clock.instant(), zone.getId(), DAYS, services);
 		});

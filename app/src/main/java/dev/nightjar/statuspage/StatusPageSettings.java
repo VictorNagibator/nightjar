@@ -1,8 +1,10 @@
 package dev.nightjar.statuspage;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import dev.nightjar.monitor.MonitorState;
@@ -93,10 +95,15 @@ class StatusPageSettings {
 		if (binding.hasErrors()) {
 			return invalid(model, response, errors(binding), "statuspage/edit :: settings-form");
 		}
-		// Only the user's own monitors; any other id is dropped.
-		List<StatusPage.Entry> entries = monitors.findOwned(currentUser.id(), form.monitor())
+		// Only the user's own monitors, in the order posted; any other id is dropped.
+		Set<Long> owned = monitors.findOwned(currentUser.id(), form.monitor())
 			.stream()
-			.map((monitor) -> new StatusPage.Entry(monitor.id(), form.showUrl().contains(monitor.id())))
+			.map(MonitorState::id)
+			.collect(Collectors.toSet());
+		List<StatusPage.Entry> entries = form.monitor()
+			.stream()
+			.filter(owned::contains)
+			.map((monitorId) -> new StatusPage.Entry(monitorId, form.showUrl().contains(monitorId)))
 			.toList();
 		try {
 			if (!pages.update(currentUser.id(), id, form.title(), form.slug(), entries)) {
@@ -125,15 +132,22 @@ class StatusPageSettings {
 		return pages.find(currentUser.id(), id).orElseThrow(() -> new ErrorResponseException(HttpStatus.NOT_FOUND));
 	}
 
-	/** Each of the user's monitors, and whether and how the page shows it. */
+	/**
+	 * Each of the user's monitors, and whether and how the page shows it: those on the page
+	 * first, in its order, then the others by name.
+	 */
 	private List<Choice> choices(List<StatusPage.Entry> entries) {
-		Map<Long, Boolean> chosen = entries.stream()
-			.collect(Collectors.toMap(StatusPage.Entry::monitorId, StatusPage.Entry::showUrl, (a, b) -> a));
-		return monitors.findOwned(currentUser.id())
-			.stream()
-			.map((monitor) -> new Choice(monitor, chosen.containsKey(monitor.id()),
-					chosen.getOrDefault(monitor.id(), false)))
-			.toList();
+		Map<Long, MonitorState> remaining = new LinkedHashMap<>();
+		monitors.findOwned(currentUser.id()).forEach((monitor) -> remaining.put(monitor.id(), monitor));
+		List<Choice> choices = new ArrayList<>();
+		for (StatusPage.Entry entry : entries) {
+			MonitorState monitor = remaining.remove(entry.monitorId());
+			if (monitor != null) {
+				choices.add(new Choice(monitor, true, entry.showUrl()));
+			}
+		}
+		remaining.values().forEach((monitor) -> choices.add(new Choice(monitor, false, false)));
+		return choices;
 	}
 
 	private static Map<String, String> errors(BindingResult binding) {

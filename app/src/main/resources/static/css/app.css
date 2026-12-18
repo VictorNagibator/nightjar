@@ -261,4 +261,7 @@ code { font-family: ui-monospace, monospace; font-size: .9em; background: var(--
 	/* Ninety cells would be slivers: the last thirty days only. */
 	.status-page .strip .cell:nth-last-child(n+31) { display: none; }
 	.form-grid.main { grid-template-columns: 1fr; }
+	/* Long outcomes wrap; a table that is still too wide scrolls inside its card. */
+	td .status { white-space: normal; }
+	.card { overflow-x: auto; }
 }

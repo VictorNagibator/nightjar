@@ -5,7 +5,7 @@
 			<tr>
 				<th scope="col">Time</th>
 				<th scope="col">Result</th>
-				<th scope="col" class="right">HTTP status</th>
+				<th scope="col" class="right hide-narrow">HTTP status</th>
 				<th scope="col" class="right">Response, ms</th>
 			</tr>
 		</thead>
@@ -15,7 +15,7 @@
 					data-seconds>2026-12-04T16:00:00Z</time></td>
 				<td><span class="status" th:classappend="${check.result().success() ? 'up' : 'down'}"
 					th:text="${check.outcome()}">OK</span></td>
-				<td class="right num" th:text="${check.result().httpStatus() ?: '—'}">200</td>
+				<td class="right num hide-narrow" th:text="${check.result().httpStatus() ?: '—'}">200</td>
 				<td class="right num" th:text="${check.result().latencyMs() ?: '—'}">120</td>
 			</tr>
 		</tbody>

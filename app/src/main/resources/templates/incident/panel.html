@@ -4,21 +4,21 @@
 		<thead>
 			<tr>
 				<th scope="col">Started</th>
-				<th scope="col" class="right">Lasted</th>
+				<th scope="col" class="right hide-narrow">Lasted</th>
 				<th scope="col">Outcome</th>
-				<th scope="col">Cause</th>
+				<th scope="col" class="hide-narrow">Cause</th>
 				<th scope="col">For visitors</th>
 			</tr>
 		</thead>
 		<tbody>
 			<tr th:each="incident : ${incidents}">
 				<td><time th:datetime="${incident.startedAt()}" th:text="${incident.startedAt()}">2026-12-04T16:00:00Z</time></td>
-				<td class="right num" th:text="${incident.duration()}">3m 10s</td>
+				<td class="right num hide-narrow" th:text="${incident.duration()}">3m 10s</td>
 				<td>
 					<span th:if="${incident.open()}" class="status down" th:text="${incident.outcome()}">Ongoing</span>
 					<span th:unless="${incident.open()}" th:text="${incident.outcome()}">Recovered</span>
 				</td>
-				<td th:text="${incident.cause()}">Connection failed</td>
+				<td class="hide-narrow" th:text="${incident.cause()}">Connection failed</td>
 				<td th:with="written=${notes[incident.id()]}"><a
 					th:href="@{/monitors/{id}/incidents/{incident}(id=${monitorId},incident=${incident.id()})}"
 					th:text="${written == null ? 'Write an update' : 'Updates: ' + written.size()}">Write an update</a></td>

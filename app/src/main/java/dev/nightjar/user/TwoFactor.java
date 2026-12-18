@@ -1,0 +1,153 @@
+package dev.nightjar.user;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The second factor of users who turned it on: a code from their authenticator app, or
+ * one of the recovery codes they kept. No code is accepted twice.
+ */
+@Component
+class TwoFactor {
+
+	static final int RECOVERY_CODES = 10;
+
+	/** Steps before and after the current one whose codes are taken, for clocks that are off. */
+	private static final int TOLERANCE = 1;
+
+	private static final SecureRandom RANDOM = new SecureRandom();
+
+	private final JdbcClient jdbc;
+
+	private final Clock clock;
+
+	TwoFactor(JdbcClient jdbc, Clock clock) {
+		this.jdbc = jdbc;
+		this.clock = clock;
+	}
+
+	boolean enabled(long userId) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM two_factor WHERE user_id = ? AND enabled_at IS NOT NULL)")
+			.param(userId)
+			.query(Boolean.class)
+			.single();
+	}
+
+	int recoveryCodesLeft(long userId) {
+		return jdbc.sql("SELECT count(*) FROM recovery_codes WHERE user_id = ?")
+			.param(userId)
+			.query(Integer.class)
+			.single();
+	}
+
+	/**
+	 * Makes a new secret, which changes nothing at sign-in until {@link #confirm}. One from
+	 * a setup that was not finished is replaced.
+	 * @return the secret, or empty if the second factor is on already
+	 */
+	Optional<byte[]> begin(long userId) {
+		byte[] secret = new byte[Totp.SECRET_BYTES];
+		RANDOM.nextBytes(secret);
+		return jdbc.sql("""
+				INSERT INTO two_factor (user_id, secret) VALUES (?, ?)
+				ON CONFLICT (user_id) DO UPDATE SET secret = EXCLUDED.secret, last_step = 0
+				WHERE two_factor.enabled_at IS NULL
+				RETURNING secret
+				""").params(userId, secret).query(byte[].class).optional();
+	}
+
+	/** The secret of a setup that is not finished. */
+	Optional<byte[]> pending(long userId) {
+		return jdbc.sql("SELECT secret FROM two_factor WHERE user_id = ? AND enabled_at IS NULL")
+			.param(userId)
+			.query(byte[].class)
+			.optional();
+	}
+
+	/**
+	 * Turns the second factor on if the code shows that the app has the secret.
+	 * @return the recovery codes, the only time they are seen, or empty if the code is wrong
+	 */
+	@Transactional
+	Optional<List<String>> confirm(long userId, String code) {
+		if (pending(userId).isEmpty() || !acceptAppCode(userId, normalize(code))) {
+			return Optional.empty();
+		}
+		int enabled = jdbc.sql("UPDATE two_factor SET enabled_at = ? WHERE user_id = ? AND enabled_at IS NULL")
+			.params(clock.instant().atOffset(ZoneOffset.UTC), userId)
+			.update();
+		if (enabled == 0) {
+			return Optional.empty();
+		}
+		List<String> codes = new ArrayList<>();
+		for (int i = 0; i < RECOVERY_CODES; i++) {
+			byte[] random = new byte[10];
+			RANDOM.nextBytes(random);
+			// 80 random bits, 16 characters.
+			String recovery = Totp.base32(random).toLowerCase(Locale.ROOT);
+			jdbc.sql("INSERT INTO recovery_codes (user_id, code_hash) VALUES (?, ?)")
+				.params(userId, Secrets.hash(recovery))
+				.update();
+			codes.add(String.join("-", recovery.substring(0, 4), recovery.substring(4, 8), recovery.substring(8, 12),
+					recovery.substring(12)));
+		}
+		return Optional.of(codes);
+	}
+
+	/** Whether the code is right, and uses it up. */
+	@Transactional
+	boolean accept(long userId, String code) {
+		String normalized = normalize(code);
+		return acceptAppCode(userId, normalized)
+				|| jdbc.sql("DELETE FROM recovery_codes WHERE user_id = ? AND code_hash = ?")
+					.params(userId, Secrets.hash(normalized))
+					.update() > 0;
+	}
+
+	/** Also drops the recovery codes. */
+	void disable(long userId) {
+		jdbc.sql("DELETE FROM two_factor WHERE user_id = ?").param(userId).update();
+	}
+
+	private boolean acceptAppCode(long userId, String code) {
+		Optional<byte[]> secret = jdbc.sql("SELECT secret FROM two_factor WHERE user_id = ?")
+			.param(userId)
+			.query(byte[].class)
+			.optional();
+		if (secret.isEmpty()) {
+			return false;
+		}
+		Instant now = clock.instant();
+		for (long step = Totp.step(now) - TOLERANCE; step <= Totp.step(now) + TOLERANCE; step++) {
+			if (equal(Totp.code(secret.get(), step), code)) {
+				// Of two requests with the same code, only one finds an earlier step.
+				return jdbc.sql("UPDATE two_factor SET last_step = ? WHERE user_id = ? AND last_step < ?")
+					.params(step, userId, step)
+					.update() > 0;
+			}
+		}
+		return false;
+	}
+
+	/** People type the spaces and hyphens that codes are shown with, or leave them out. */
+	private static String normalize(String code) {
+		return code.replaceAll("[\\s-]", "").toLowerCase(Locale.ROOT);
+	}
+
+	private static boolean equal(String expected, String actual) {
+		return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
+	}
+
+}

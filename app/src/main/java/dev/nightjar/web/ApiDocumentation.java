@@ -102,6 +102,8 @@ class ApiDocumentation {
 	private static Operation login() {
 		Schema<?> form = new ObjectSchema().addProperty("email", new StringSchema().format("email"))
 			.addProperty("password", new StringSchema().format("password"))
+			.addProperty("code", new StringSchema().description("From the authenticator app, or a recovery code; "
+					+ "only for accounts with two-factor authentication"))
 			.required(List.of("email", "password"));
 		return new Operation().addTagsItem(ACCOUNT_TAG)
 			.summary("Sign in")
@@ -114,7 +116,7 @@ class ApiDocumentation {
 				.content(new Content().addMediaType("application/x-www-form-urlencoded",
 						new MediaType().schema(form))))
 			.responses(new ApiResponses().addApiResponse("204", new ApiResponse().description("Signed in"))
-				.addApiResponse("401", problem("Wrong email or password"))
+				.addApiResponse("401", problem("Wrong email or password; or, with `codeRequired: true`, a missing or wrong `code`"))
 				.addApiResponse("403", problem("Missing or wrong X-XSRF-TOKEN header, or the email is not confirmed"))
 				.addApiResponse("429", problem("Too many failures; see Retry-After")));
 	}

@@ -1,0 +1,153 @@
+package dev.nightjar.user;
+
+import java.time.Instant;
+import java.util.List;
+
+import dev.nightjar.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.Xsrf.xsrf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+@Transactional
+class TwoFactorTests {
+
+	private static final String EMAIL = "dora@example.com";
+
+	private static final String PASSWORD = "correct horse battery";
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Autowired
+	TwoFactor twoFactor;
+
+	@Autowired
+	PasswordEncoder passwordEncoder;
+
+	/** Taken once: the codes must not change should a test run into the next step. */
+	private final long now = Totp.step(Instant.now());
+
+	private long user;
+
+	private byte[] secret;
+
+	private List<String> recoveryCodes;
+
+	@BeforeEach
+	void turnOn() {
+		user = jdbc.sql("""
+				INSERT INTO users (email, password_hash, email_verified_at) VALUES (?, ?, now()) RETURNING id""")
+			.params(EMAIL, passwordEncoder.encode(PASSWORD))
+			.query(Long.class)
+			.single();
+		secret = twoFactor.begin(user).orElseThrow();
+		recoveryCodes = twoFactor.confirm(user, code(-1)).orElseThrow();
+	}
+
+	@Test
+	void signsInWithACodeFromTheApp() throws Exception {
+		login(PASSWORD, null).andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.codeRequired").value(true));
+
+		login(PASSWORD, code(0)).andExpect(status().isNoContent());
+		// Whoever watched the code being typed cannot use it again.
+		login(PASSWORD, code(0)).andExpect(status().isUnauthorized());
+		login(PASSWORD, code(1)).andExpect(status().isNoContent());
+	}
+
+	@Test
+	void signsInWithEachRecoveryCodeOnce() throws Exception {
+		assertThat(recoveryCodes).hasSize(10).doesNotHaveDuplicates();
+
+		login(PASSWORD, recoveryCodes.getFirst().toUpperCase()).andExpect(status().isNoContent());
+		login(PASSWORD, recoveryCodes.getFirst()).andExpect(status().isUnauthorized());
+		login(PASSWORD, recoveryCodes.getLast().replace("-", " ")).andExpect(status().isNoContent());
+		assertThat(twoFactor.recoveryCodesLeft(user)).isEqualTo(8);
+	}
+
+	/** Nothing about the second factor shows to someone without the password. */
+	@Test
+	void checksThePasswordFirst() throws Exception {
+		login("wrong password", code(0)).andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.detail").value("Invalid email or password"))
+			.andExpect(jsonPath("$.codeRequired").doesNotExist());
+		login(PASSWORD, code(0)).andExpect(status().isNoContent());
+	}
+
+	@Test
+	void limitsGuessesAtTheCode() throws Exception {
+		// Being asked for the code is no failure.
+		for (int i = 0; i < 10; i++) {
+			login(PASSWORD, null).andExpect(status().isUnauthorized());
+		}
+		for (int i = 0; i < 5; i++) {
+			login(PASSWORD, "not it").andExpect(status().isUnauthorized());
+		}
+
+		login(PASSWORD, code(0)).andExpect(status().isTooManyRequests());
+	}
+
+	@Test
+	void asksForTheCodeInTheLoginForm() throws Exception {
+		mvc.perform(loginRequest(PASSWORD, null).header("HX-Request", "true"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(content().string(allOf(containsString("role=\"alert\""), containsString("name=\"code\""))));
+	}
+
+	@Test
+	void asksForNoCodeUntilTheSetupIsFinished() throws Exception {
+		twoFactor.disable(user);
+		assertThat(twoFactor.begin(user)).isPresent();
+
+		assertThat(twoFactor.confirm(user, "000000x")).isEmpty();
+		login(PASSWORD, null).andExpect(status().isNoContent());
+	}
+
+	@Test
+	void doesNotReplaceTheSecretOnceItIsOn() {
+		assertThat(twoFactor.begin(user)).isEmpty();
+		assertThat(twoFactor.confirm(user, code(0))).isEmpty();
+	}
+
+	/** @param offset in steps from the start of the test; one either way is accepted */
+	private String code(int offset) {
+		return Totp.code(secret, now + offset);
+	}
+
+	private ResultActions login(String password, String code) throws Exception {
+		return mvc.perform(loginRequest(password, code));
+	}
+
+	private static MockHttpServletRequestBuilder loginRequest(String password, String code) {
+		MockHttpServletRequestBuilder request = post("/api/v1/auth/login").with(xsrf())
+			.param("email", EMAIL)
+			.param("password", password);
+		return (code != null) ? request.param("code", code) : request;
+	}
+
+}

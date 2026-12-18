@@ -20,7 +20,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.DisabledException;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.AuthenticationException;
@@ -130,6 +129,7 @@ class SecurityConfiguration {
 		http.formLogin((login) -> login.loginPage(LOGIN_PAGE)
 			.loginProcessingUrl(LOGIN_URL)
 			.usernameParameter(LoginThrottle.EMAIL_PARAMETER)
+			.authenticationDetailsSource(TwoFactorAuthenticationProvider.LoginDetails::new)
 			.successHandler((request, response, authentication) -> {
 				throttle.recordSuccess(request);
 				// The token changes on login: issue the new cookie right away.
@@ -145,6 +145,14 @@ class SecurityConfiguration {
 					throttle.release(request);
 					problems.send(request, response, HttpStatus.FORBIDDEN,
 							"Confirm your email address first: follow the link we sent you");
+					return;
+				}
+				if (ex instanceof TwoFactorException codeNeeded) {
+					if (codeNeeded.isMissing()) {
+						throttle.release(request);
+					}
+					// A wrong code stays counted: six digits would not stand guessing for long.
+					problems.askForCode(request, response, codeNeeded.getMessage());
 					return;
 				}
 				// Already counted as a failure before the password was checked.
@@ -195,8 +203,9 @@ class SecurityConfiguration {
 	 * answer reveals nothing to someone who does not know the password.
 	 */
 	@Bean
-	AuthenticationProvider authenticationProvider(UserAccounts accounts, PasswordEncoder passwordEncoder) {
-		var provider = new DaoAuthenticationProvider(accounts);
+	AuthenticationProvider authenticationProvider(UserAccounts accounts, PasswordEncoder passwordEncoder,
+			TwoFactor twoFactor) {
+		var provider = new TwoFactorAuthenticationProvider(accounts, twoFactor);
 		provider.setPasswordEncoder(passwordEncoder);
 		provider.setPreAuthenticationChecks((user) -> {
 		});

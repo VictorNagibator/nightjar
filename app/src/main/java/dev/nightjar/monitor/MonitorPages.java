@@ -1,6 +1,8 @@
 package dev.nightjar.monitor;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import dev.nightjar.user.CurrentUser;
@@ -27,21 +29,27 @@ class MonitorPages {
 
 	private final MonitorService service;
 
+	private final MaintenanceWindows maintenance;
+
 	private final CurrentUser currentUser;
 
 	private final MonitorProperties properties;
 
-	MonitorPages(MonitorService service, CurrentUser currentUser, MonitorProperties properties) {
+	MonitorPages(MonitorService service, MaintenanceWindows maintenance, CurrentUser currentUser,
+			MonitorProperties properties) {
 		this.service = service;
+		this.maintenance = maintenance;
 		this.currentUser = currentUser;
 		this.properties = properties;
 	}
 
 	@GetMapping("/")
 	String list(Model model) {
-		var monitors = service.list(currentUser.id(), 0, properties.maxPerUser())
-			.map(MonitorView::from)
-			.getContent();
+		List<Monitor> found = service.list(currentUser.id(), 0, properties.maxPerUser()).getContent();
+		Map<Long, Instant> running = maintenance.running(found.stream().map(Monitor::getId).toList());
+		var monitors = found.stream()
+			.map((monitor) -> MonitorView.from(monitor, running.get(monitor.getId())))
+			.toList();
 		model.addAttribute("monitors", monitors);
 		model.addAttribute("limit", properties.maxPerUser());
 		model.addAttribute("intervals", MonitorView.defaultIntervalChoices());
@@ -68,7 +76,7 @@ class MonitorPages {
 
 	@GetMapping("/monitors/{id}")
 	String detail(@PathVariable long id, Model model) {
-		model.addAttribute("monitor", MonitorView.from(service.get(currentUser.id(), id)));
+		model.addAttribute("monitor", view(id));
 		model.addAttribute("methods", CheckMethod.values());
 		return "monitor/detail";
 	}
@@ -77,7 +85,7 @@ class MonitorPages {
 	@PostMapping("/monitors/{id}")
 	String update(@PathVariable long id, @Valid @ModelAttribute("form") UpdateMonitorRequest form,
 			BindingResult binding, HttpServletResponse response, Model model) {
-		model.addAttribute("monitor", MonitorView.from(service.get(currentUser.id(), id)));
+		model.addAttribute("monitor", view(id));
 		model.addAttribute("methods", CheckMethod.values());
 		if (binding.hasErrors()) {
 			return invalid(model, response, binding, "monitor/detail :: settings-form");
@@ -103,6 +111,10 @@ class MonitorPages {
 	void delete(@PathVariable long id, HttpServletResponse response) {
 		service.delete(currentUser.id(), id);
 		reload(response, "/");
+	}
+
+	private MonitorView view(long id) {
+		return MonitorView.from(service.get(currentUser.id(), id), maintenance.running(List.of(id)).get(id));
 	}
 
 	private static void reload(HttpServletResponse response, String url) {

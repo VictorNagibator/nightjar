@@ -2,9 +2,11 @@ package dev.nightjar;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 
 import dev.nightjar.user.CurrentUser;
 import dev.nightjar.user.WithUser;
@@ -177,6 +179,46 @@ class PageTests {
 		mvc.perform(htmx(delete("/monitors/{id}", monitor)).with(xsrf()))
 			.andExpect(header().string("HX-Redirect", "/"));
 		mvc.perform(get("/monitors/{id}", monitor)).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void plansMaintenanceInTheUsersTimeZone() throws Exception {
+		jdbc.sql("UPDATE users SET time_zone = 'Asia/Tokyo' WHERE id = ?").param(currentUser.id()).update();
+		LocalDateTime end = LocalDateTime.now(ZoneId.of("Asia/Tokyo")).plusHours(2).truncatedTo(ChronoUnit.MINUTES);
+
+		mvc.perform(htmx(post("/maintenance")).with(xsrf()).param("title", "Upgrade").param("endsAt", "soon"))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(containsString("Ends: not a date and time")));
+		mvc.perform(htmx(post("/maintenance")).with(xsrf()).param("title", "").param("endsAt", end.toString()))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(containsString("Title:")));
+		mvc.perform(htmx(post("/maintenance")).with(xsrf()).param("title", "Up\0grade").param("endsAt", end.toString()))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(containsString("Title: must not contain control characters")));
+		mvc.perform(htmx(post("/maintenance")).with(xsrf()).param("title", "Upgrade").param("endsAt", end.toString()))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().string(containsString("Choose at least one monitor")));
+		mvc.perform(htmx(post("/maintenance")).with(xsrf())
+			.param("title", "Upgrade")
+			.param("startsAt", "")
+			.param("endsAt", end.toString())
+			.param("monitor", String.valueOf(monitor)))
+			.andExpect(status().isOk())
+			.andExpect(header().string("HX-Redirect", "/maintenance"));
+
+		String endsAt = end.atZone(ZoneId.of("Asia/Tokyo")).toInstant().toString();
+		mvc.perform(get("/maintenance"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("Upgrade"), containsString("Running"),
+					containsString("datetime=\"" + endsAt + "\""), containsString("End now"))));
+		mvc.perform(get("/monitors/{id}", monitor))
+			.andExpect(content().string(allOf(containsString("class=\"status maintenance\""), containsString(endsAt))));
+		mvc.perform(get("/")).andExpect(content().string(containsString("class=\"status maintenance\"")));
+
+		long window = jdbc.sql("SELECT id FROM maintenance_windows").query(Long.class).single();
+		mvc.perform(htmx(delete("/maintenance/{id}", window)).with(xsrf())).andExpect(status().isNoContent());
+		mvc.perform(get("/maintenance")).andExpect(content().string(containsString("Over")));
+		mvc.perform(get("/")).andExpect(content().string(not(containsString("class=\"status maintenance\""))));
 	}
 
 	@Test

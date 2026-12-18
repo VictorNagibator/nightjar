@@ -169,6 +169,25 @@ class StatusPageTests {
 			.andExpect(content().string(allOf(containsString("Some services are down"), containsString("Down"))));
 	}
 
+	/** What the work is about stays private. */
+	@Test
+	void showsMaintenanceInsteadOfTheStateBeforeIt() throws Exception {
+		long page = insertPage(currentUser.id(), slug);
+		jdbc.sql("INSERT INTO status_page_monitors (status_page_id, monitor_id) VALUES (?, ?)").params(page, shop).update();
+		jdbc.sql("UPDATE monitors SET status = 'DOWN' WHERE id = ?").param(shop).update();
+		long window = jdbc.sql("""
+				INSERT INTO maintenance_windows (user_id, title, starts_at, ends_at)
+				VALUES (?, 'Replace the old server', now() - interval '1 hour', now() + interval '1 hour')
+				RETURNING id""").param(currentUser.id()).query(Long.class).single();
+		jdbc.sql("INSERT INTO maintenance_window_monitors VALUES (?, ?)").params(window, shop).update();
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous()))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("Some services are under maintenance"),
+					containsString("class=\"status maintenance\""), not(containsString("Some services are down")),
+					not(containsString("Replace the old server")))));
+	}
+
 	@Test
 	void hidesPagesThatDoNotExist() throws Exception {
 		mvc.perform(get("/status/{slug}", slug).with(anonymous())).andExpect(status().isNotFound());

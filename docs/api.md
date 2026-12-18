@@ -30,6 +30,10 @@ the operations still need a session.
 | `GET /api/v1/monitors/{id}/incidents?limit=50&before=<id>` | Incidents, newest first |
 | `GET /api/v1/monitors/{id}/uptime` | Uptime over the last 24 hours, 7, 30 and 90 days |
 | `GET /api/v1/monitors/{id}/stats?from=<time>&to=<time>` | Hourly uptime, checks and latency (average, p95), up to 90 days; the last 24 hours by default |
+| `POST /api/v1/maintenance` | Plan maintenance: `title`, `endsAt`, `monitorIds`, optionally `startsAt` (now by default); see [Maintenance](uptime.md#maintenance) |
+| `GET /api/v1/maintenance` | Maintenance running and planned, then the latest past |
+| `GET /api/v1/maintenance/{id}` | Read |
+| `DELETE /api/v1/maintenance/{id}` | Call off planned maintenance, or end it now if it is running |
 | `POST /api/v1/telegram/link` | Create a one-time link that connects a Telegram chat |
 | `GET /api/v1/telegram` | Whether Telegram is connected |
 | `DELETE /api/v1/telegram` | Disconnect Telegram |

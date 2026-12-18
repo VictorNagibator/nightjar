@@ -26,6 +26,10 @@ record PublicStatus(String title, Instant updatedAt, String timeZone, String ove
 			level = "critical";
 			text = "Some services are down.";
 		}
+		else if (services.stream().anyMatch((service) -> "maintenance".equals(service.statusClass()))) {
+			level = "warning";
+			text = "Some services are under maintenance.";
+		}
 		else {
 			level = "good";
 			text = "All services are operating normally.";
@@ -42,6 +46,10 @@ record PublicStatus(String title, Instant updatedAt, String timeZone, String ove
 			if (!monitor.enabled()) {
 				statusClass = "paused";
 				statusLabel = "Not watched";
+			}
+			else if (monitor.maintenance()) {
+				statusClass = "maintenance";
+				statusLabel = "Maintenance";
 			}
 			else {
 				statusClass = monitor.status().name().toLowerCase();

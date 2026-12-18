@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -27,13 +28,17 @@ public class Monitors {
 
 	private final MonitorRepository repository;
 
+	private final MaintenanceWindows maintenance;
+
 	private final Clock clock;
 
 	private final ApplicationEventPublisher events;
 
-	Monitors(JdbcClient jdbc, MonitorRepository repository, Clock clock, ApplicationEventPublisher events) {
+	Monitors(JdbcClient jdbc, MonitorRepository repository, MaintenanceWindows maintenance, Clock clock,
+			ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
 		this.repository = repository;
+		this.maintenance = maintenance;
 		this.clock = clock;
 		this.events = events;
 	}
@@ -41,7 +46,8 @@ public class Monitors {
 	/**
 	 * Takes up to {@code limit} due monitors and schedules their next check. SKIP LOCKED
 	 * lets several instances claim at once without taking the same monitor. If an
-	 * instance dies after claiming, only that one check is lost.
+	 * instance dies after claiming, only that one check is lost. Monitors under
+	 * maintenance stay due until it ends, and none is left unchecked for long after it.
 	 */
 	@Transactional
 	public List<CheckTarget> claimDue(int limit) {
@@ -49,13 +55,19 @@ public class Monitors {
 		return jdbc.sql("""
 				WITH due AS MATERIALIZED (
 				    SELECT id FROM monitors
-				    WHERE enabled AND next_check_at <= :now
+				    WHERE enabled AND next_check_at <= :now AND NOT EXISTS (
+				        SELECT 1 FROM maintenance_window_monitors wm
+				        JOIN maintenance_windows w ON w.id = wm.window_id
+				        WHERE wm.monitor_id = monitors.id AND w.starts_at <= :now AND w.ends_at > :now)
 				    ORDER BY next_check_at
 				    LIMIT :limit
 				    FOR UPDATE SKIP LOCKED
 				)
 				UPDATE monitors m
-				SET next_check_at = :now + m.interval_sec * interval '1 second'
+				SET next_check_at = LEAST(:now + m.interval_sec * interval '1 second', (
+				    SELECT min(w.ends_at) FROM maintenance_window_monitors wm
+				    JOIN maintenance_windows w ON w.id = wm.window_id
+				    WHERE wm.monitor_id = m.id AND w.ends_at > :now))
 				FROM due
 				WHERE m.id = due.id
 				RETURNING m.id AS monitor_id, m.url, m.method, m.timeout_ms, m.expected_status, m.expected_text,
@@ -82,8 +94,8 @@ public class Monitors {
 	 * it went down or recovered, or if its certificate is about to expire. The row stays
 	 * locked until the transaction ends.
 	 * @return when the monitor is due to be checked next, or empty if it was deleted,
-	 * paused or pointed elsewhere since it was claimed, in which case the result is
-	 * meaningless
+	 * paused or pointed elsewhere since it was claimed, or if the check ran during
+	 * maintenance, in which case the result is meaningless
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Optional<Instant> recordOutcome(CheckTarget target, CheckOutcome outcome) {
@@ -91,6 +103,12 @@ public class Monitors {
 		if (monitor == null || !monitor.matches(target)) {
 			return Optional.empty();
 		}
+		MaintenanceWindows.Around around = maintenance.around(target.monitorId(), outcome.checkedAt());
+		if (around.runningUntil().isPresent()) {
+			monitor.checkAfterMaintenance(around.runningUntil().get(), clock.instant());
+			return Optional.empty();
+		}
+		around.lastEnd().ifPresent(monitor::forgetFailuresBefore);
 		monitor.recordCheck(outcome, clock.instant()).forEach(events::publishEvent);
 		return Optional.of(monitor.getNextCheckAt());
 	}
@@ -98,7 +116,7 @@ public class Monitors {
 	/** The user's monitors, by name. */
 	@Transactional(readOnly = true)
 	public List<MonitorState> findOwned(long userId) {
-		return repository.findByUserId(userId).stream().map(MonitorState::of).sorted(BY_NAME).toList();
+		return states(repository.findByUserId(userId));
 	}
 
 	/** Those of the given monitors that belong to the user, by name; others are left out. */
@@ -107,7 +125,7 @@ public class Monitors {
 		if (ids.isEmpty()) {
 			return List.of();
 		}
-		return repository.findByUserIdAndIdIn(userId, ids).stream().map(MonitorState::of).sorted(BY_NAME).toList();
+		return states(repository.findByUserIdAndIdIn(userId, ids));
 	}
 
 	/** Responds with 404 unless the monitor exists and belongs to the user. */
@@ -116,6 +134,14 @@ public class Monitors {
 		if (!repository.existsByIdAndUserId(monitorId, userId)) {
 			throw new MonitorNotFoundException(monitorId);
 		}
+	}
+
+	private List<MonitorState> states(List<Monitor> monitors) {
+		Set<Long> underMaintenance = maintenance.running(monitors.stream().map(Monitor::getId).toList()).keySet();
+		return monitors.stream()
+			.map((monitor) -> MonitorState.of(monitor, underMaintenance.contains(monitor.getId())))
+			.sorted(BY_NAME)
+			.toList();
 	}
 
 }

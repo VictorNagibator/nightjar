@@ -117,6 +117,30 @@ class Monitor {
 	}
 
 	/**
+	 * Drops an unconfirmed outage that began before maintenance ended: the checks after it
+	 * must confirm one by themselves, or the outage would span the planned work. One
+	 * confirmed before the maintenance goes on.
+	 */
+	void forgetFailuresBefore(Instant maintenanceEnd) {
+		if (status != MonitorStatus.DOWN && failingSince != null && failingSince.isBefore(maintenanceEnd)) {
+			consecutiveFailures = 0;
+			failingSince = null;
+		}
+	}
+
+	/**
+	 * Makes up for a check whose result is dropped because it ran during maintenance: the
+	 * next one may be a whole interval away. Maintenance that is already over means that
+	 * the checker's clock is behind, and checking at once could repeat that in a tight loop.
+	 */
+	void checkAfterMaintenance(Instant maintenanceEnd, Instant now) {
+		Instant latest = maintenanceEnd.isAfter(now) ? maintenanceEnd : now.plus(RECHECK_DELAY);
+		if (nextCheckAt.isAfter(latest)) {
+			nextCheckAt = latest;
+		}
+	}
+
+	/**
 	 * Returns an event if the monitor went down or recovered, and one if its certificate
 	 * has come close enough to expiring to warn about it.
 	 */

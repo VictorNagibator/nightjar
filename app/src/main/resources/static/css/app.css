@@ -215,6 +215,7 @@ legend h2 { margin-bottom: .5rem; }
 	background: var(--surface);
 }
 .banner.good { border-left-color: var(--good); }
+.banner.warning { border-left-color: var(--warning); }
 .banner.critical { border-left-color: var(--critical); }
 .footnote { font-size: .85rem; margin-top: 1rem; }
 .show-narrow { display: none; }

@@ -15,6 +15,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import dev.nightjar.incident.IncidentNotes;
 import dev.nightjar.monitor.Monitors;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,7 @@ class PublicStatusCacheTests {
 	private final CountingPages pages = new CountingPages();
 
 	private final PublicStatusCache cache = new PublicStatusCache(pages, mock(Monitors.class), null,
+			mock(IncidentNotes.class),
 			(userId) -> ZoneOffset.UTC, new StatusPageProperties(10, Duration.ofSeconds(60), 120),
 			Clock.fixed(Instant.parse("2026-12-08T12:00:00Z"), ZoneOffset.UTC));
 

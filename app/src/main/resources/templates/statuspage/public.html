@@ -33,6 +33,17 @@
 			</div>
 			<div class="strip-axis"><span class="hide-narrow" th:text="|${status.days()} days ago|">90 days ago</span><span
 				class="show-narrow">30 days ago</span><span>today</span></div>
+			<article class="published" th:each="incident : ${service.incidents()}">
+				<h3><span th:text="${incident.resolvedAt() == null ? 'Ongoing incident' : 'Incident, over'}">Ongoing incident</span></h3>
+				<p class="muted">Since <time th:datetime="${incident.startedAt()}"
+					th:text="${incident.startedAt()}">2026-12-05T12:00:00Z</time><th:block
+					th:if="${incident.resolvedAt()}">, until <time th:datetime="${incident.resolvedAt()}"
+					th:text="${incident.resolvedAt()}">2026-12-05T12:30:00Z</time></th:block></p>
+				<div th:each="note : ${incident.notes()}">
+					<time class="muted" th:datetime="${note.createdAt()}" th:text="${note.createdAt()}">2026-12-05T12:10:00Z</time>
+					<p class="note-text" th:text="${note.text()}">We are looking into it.</p>
+				</div>
+			</article>
 		</section>
 
 		<div class="legend">

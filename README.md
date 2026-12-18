@@ -39,6 +39,7 @@ for the pages; Prometheus and Grafana.
   on the same channels, and its expiry date on the monitor's page.
 - **Honest uptime:** time when nobody was watching, such as pauses or our own downtime,
   counts neither for nor against a site.
+- **Maintenance windows:** planned work opens no incident and leaves uptime alone.
 - **Public status pages** with 90 days of daily uptime, cacheable by any proxy or CDN.
 - **Safe to open to strangers:** SSRF protection at connect time, per-address
   connection limits, login and registration throttling, confirmed email addresses.

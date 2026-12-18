@@ -21,12 +21,31 @@ page shows.
   transaction that changes the incident. Delivery is at least once, and a recovery
   never overtakes the outage it ends; see [Alerts](alerts.md).
 
+## Maintenance
+
+Planned work goes on the Maintenance page, or through the [API](api.md): a title, a
+period and the monitors it concerns.
+
+- The monitors are not checked during it, so it opens no incident and sends no alert.
+  Its time is cut out of the uptime statistics and counts neither way, even where an
+  earlier check would have covered it.
+- They are checked as soon as it ends, whatever their interval.
+- An outage confirmed before the maintenance goes on through it, and ends with the first
+  success after. One only suspected is forgotten: the checks after the maintenance must
+  confirm it by themselves.
+- A window starts now or later, never in the past, since statistics of past hours are
+  final. It lasts 30 days at most and starts within a year. A user may have 20 running
+  or planned (`nightjar.monitors.max-maintenance-windows-per-user`).
+- A planned window can be called off and a running one ended early. To change one, call
+  it off and plan another.
+- Status pages show the monitors as under maintenance, without its title.
+
 ## Uptime and history
 
 - Uptime is the share of watched time that the monitor spent outside incidents. Each
   check result covers the time until the next check, or until that one is a minute
   overdue. Time that no result covers was not watched and counts neither way: pauses,
-  and the checker's own downtime, including checks discarded because our network was
+  [maintenance](#maintenance), and the checker's own downtime, including checks discarded because our network was
   down or skipped because of our connection limit.
 - Downtime comes from incidents, not from single failed checks: a failure that is not
   confirmed does not count. An incident starts at its first failure, so the time until

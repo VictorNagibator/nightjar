@@ -4,7 +4,10 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Stream;
 
+import dev.nightjar.web.Htmx;
 import dev.nightjar.web.PageController;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
@@ -12,11 +15,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /** The signed-in user's own account. */
 @PageController
@@ -34,9 +39,12 @@ class AccountSettingsPages {
 
 	private final ApiTokens tokens;
 
-	AccountSettingsPages(UserAccounts accounts, ApiTokens tokens) {
+	private final PasswordConfirmation confirmation;
+
+	AccountSettingsPages(UserAccounts accounts, ApiTokens tokens, PasswordConfirmation confirmation) {
 		this.accounts = accounts;
 		this.tokens = tokens;
+		this.confirmation = confirmation;
 	}
 
 	@GetMapping("/account")
@@ -83,6 +91,24 @@ class AccountSettingsPages {
 		tokens.revoke(user.id(), id);
 		addTokens(model, user.id());
 		return "user/account :: tokens";
+	}
+
+	@PostMapping("/account/delete")
+	String delete(@AuthenticationPrincipal UserPrincipal user, @RequestParam(defaultValue = "") String password,
+			HttpServletRequest request, HttpServletResponse response, Model model) throws ServletException {
+		try {
+			confirmation.require(user, password, request);
+		}
+		catch (ErrorResponseException ex) {
+			response.setStatus(ex.getStatusCode().value());
+			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+			model.addAttribute("deletionError", ex.getBody().getDetail());
+			return "user/account :: deletion";
+		}
+		accounts.delete(user.id());
+		request.logout();
+		Htmx.redirect(response, SecurityConfiguration.LOGIN_PAGE + "?deleted");
+		return "user/account :: deletion";
 	}
 
 	private void addTokens(Model model, long userId) {

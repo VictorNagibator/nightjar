@@ -2,11 +2,15 @@ package dev.nightjar.monitor;
 
 import java.time.Clock;
 
+import dev.nightjar.user.AccountDeletion;
+
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -66,6 +70,18 @@ class MonitorService {
 	@Transactional
 	void delete(long userId, long id) {
 		monitors.delete(findForUpdate(userId, id));
+	}
+
+	/**
+	 * Waits for checks being recorded. They lock a monitor first and then, when they write
+	 * an alert, its owner; deleting the owner first would lock the other way round and
+	 * deadlock. The owner's lock keeps new monitors out, but does not block alerts.
+	 */
+	@EventListener
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void on(AccountDeletion deletion) {
+		monitors.lockOwner(deletion.userId());
+		monitors.lockOwned(deletion.userId());
 	}
 
 	private Monitor findForUpdate(long userId, long id) {

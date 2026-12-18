@@ -1,7 +1,6 @@
 package dev.nightjar.user;
 
 import java.io.IOException;
-import java.time.Clock;
 
 import dev.nightjar.web.ContentSecurityPolicy;
 import dev.nightjar.web.Htmx;
@@ -32,6 +31,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -80,7 +80,7 @@ class SecurityConfiguration {
 	/**
 	 * API requests with a bearer token: no session, so no CSRF token either, since the
 	 * browser never adds the header by itself. A session cookie sent along is ignored.
-	 * Tokens cannot manage tokens: a stolen one cannot make itself a successor.
+	 * Tokens cannot delete the account, nor manage tokens: a stolen one cannot make itself a successor.
 	 */
 	@Bean
 	@Order(Ordered.HIGHEST_PRECEDENCE + 2)
@@ -89,7 +89,8 @@ class SecurityConfiguration {
 		var problems = new ProblemResponses(resolver);
 		RequestMatcher api = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
 		http.securityMatcher((request) -> ApiTokenFilter.hasBearerToken(request) && api.matches(request))
-			.authorizeHttpRequests((requests) -> requests.requestMatchers("/api/v1/auth/tokens", "/api/v1/auth/tokens/**")
+			.authorizeHttpRequests((requests) -> requests
+				.requestMatchers("/api/v1/auth/tokens", "/api/v1/auth/tokens/**", "/api/v1/auth/me/deletion")
 				.denyAll()
 				.anyRequest()
 				.authenticated())
@@ -102,7 +103,7 @@ class SecurityConfiguration {
 				.authenticationEntryPoint((request, response, ex) -> problems.send(request, response,
 						ApiTokenFilter.invalidToken()))
 				.accessDeniedHandler((request, response, ex) -> problems.send(request, response, HttpStatus.FORBIDDEN,
-						"API tokens cannot manage API tokens: sign in to do that")))
+						"API tokens cannot do this: sign in instead")))
 			.headers((headers) -> headers
 				.contentSecurityPolicy((csp) -> csp.policyDirectives(ContentSecurityPolicy.DIRECTIVES)));
 		return http.build();
@@ -111,7 +112,7 @@ class SecurityConfiguration {
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http,
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, LoginThrottle throttle,
-			Clock clock) {
+			UserAccounts accounts) {
 		var problems = new ProblemResponses(resolver);
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/register").permitAll()
@@ -149,7 +150,7 @@ class SecurityConfiguration {
 				// Already counted as a failure before the password was checked.
 				problems.send(request, response, HttpStatus.UNAUTHORIZED, "Invalid email or password");
 			}));
-		http.addFilterBefore(new LoginThrottleFilter(LOGIN_URL, throttle, problems, clock),
+		http.addFilterBefore(new LoginThrottleFilter(LOGIN_URL, throttle, problems),
 				UsernamePasswordAuthenticationFilter.class);
 		http.logout((logout) -> logout.logoutUrl("/api/v1/auth/logout")
 			.logoutSuccessHandler((request, response, authentication) -> {
@@ -158,6 +159,7 @@ class SecurityConfiguration {
 				}
 				response.setStatus(HttpStatus.NO_CONTENT.value());
 			}));
+		http.addFilterAfter(new DeletedAccountFilter(accounts), SecurityContextHolderFilter.class);
 		http.csrf((csrf) -> csrf.spa());
 		http.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 		http.exceptionHandling((exceptions) -> exceptions

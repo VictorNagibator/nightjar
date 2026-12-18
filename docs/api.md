@@ -18,6 +18,7 @@ the operations still need a session.
 | `POST /api/v1/auth/logout` | Sign out |
 | `GET /api/v1/auth/me` | The signed-in user and their time zone |
 | `PUT /api/v1/auth/me` | Change the account's settings: `timeZone`, such as `Europe/Berlin` |
+| `POST /api/v1/auth/me/deletion` | Delete the account and everything in it: `password`; session only. See [Deleting an account](security.md#deleting-an-account) |
 | `GET /api/v1/auth/tokens` | Your API tokens, without the tokens themselves; session only |
 | `POST /api/v1/auth/tokens` | Create an API token: `name`. The response is the only place where the token appears; session only |
 | `DELETE /api/v1/auth/tokens/{id}` | Revoke an API token; session only |

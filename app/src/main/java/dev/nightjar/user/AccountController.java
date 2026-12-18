@@ -4,8 +4,10 @@ import java.time.ZoneId;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,10 +32,14 @@ class AccountController {
 
 	private final AccountEmails emails;
 
-	AccountController(UserAccounts accounts, RegistrationThrottle throttle, AccountEmails emails) {
+	private final PasswordConfirmation confirmation;
+
+	AccountController(UserAccounts accounts, RegistrationThrottle throttle, AccountEmails emails,
+			PasswordConfirmation confirmation) {
 		this.accounts = accounts;
 		this.throttle = throttle;
 		this.emails = emails;
+		this.confirmation = confirmation;
 	}
 
 	/** Every valid attempt counts towards the limit, including one with a taken email. */
@@ -59,6 +65,22 @@ class AccountController {
 	Account update(@AuthenticationPrincipal UserPrincipal user, @Valid @RequestBody AccountSettings settings) {
 		accounts.changeTimeZone(user.id(), ZoneId.of(settings.timeZone()));
 		return me(user);
+	}
+
+	/**
+	 * Deletes the signed-in user's account with everything in it, for good. A POST, since
+	 * proxies may drop the body of a DELETE. API tokens cannot do this.
+	 */
+	@PostMapping("/me/deletion")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void delete(@AuthenticationPrincipal UserPrincipal user, @Valid @RequestBody DeletionRequest deletion,
+			HttpServletRequest request) throws ServletException {
+		confirmation.require(user, deletion.password(), request);
+		accounts.delete(user.id());
+		request.logout();
+	}
+
+	record DeletionRequest(@NotNull String password) {
 	}
 
 	/**

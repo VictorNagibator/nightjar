@@ -12,6 +12,7 @@
 	<p class="notice" th:if="${param.verified}">Your email is confirmed. Sign in to continue.</p>
 	<p class="notice" th:if="${param.reset}">Your password is changed, and every other session is signed out.
 		Sign in with the new one.</p>
+	<p class="notice" th:if="${param.deleted}">Your account and everything in it is deleted.</p>
 	<form class="card form" hx-post="/api/v1/auth/login" hx-target="#login-alert" hx-disabled-elt="find button">
 		<div id="login-alert"></div>
 		<label>Email

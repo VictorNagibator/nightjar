@@ -37,6 +37,10 @@ interface MonitorRepository extends JpaRepository<Monitor, Long> {
 	@Query(value = "SELECT id FROM users WHERE id = :userId FOR NO KEY UPDATE", nativeQuery = true)
 	Long lockOwner(long userId);
 
+	/** In the order of their ids, so that two transactions doing this cannot deadlock. */
+	@Query(value = "SELECT id FROM monitors WHERE user_id = :userId ORDER BY id FOR UPDATE", nativeQuery = true)
+	List<Long> lockOwned(long userId);
+
 	/** Locks the row: the scheduler updates the same one concurrently. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from Monitor m where m.id = :id and m.userId = :userId")

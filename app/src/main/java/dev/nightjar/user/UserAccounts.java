@@ -3,11 +3,13 @@ package dev.nightjar.user;
 import java.time.ZoneId;
 import java.util.Optional;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Stores accounts. Emails are unique regardless of case and kept as entered. */
 @Service
@@ -21,10 +23,14 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 
 	private final AccountMail mail;
 
-	UserAccounts(JdbcClient jdbc, PasswordEncoder passwordEncoder, AccountMail mail) {
+	private final ApplicationEventPublisher events;
+
+	UserAccounts(JdbcClient jdbc, PasswordEncoder passwordEncoder, AccountMail mail,
+			ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
 		this.passwordEncoder = passwordEncoder;
 		this.mail = mail;
+		this.events = events;
 	}
 
 	/**
@@ -54,6 +60,10 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 			.param(email.strip())
 			.query(Account.class)
 			.optional();
+	}
+
+	boolean exists(long userId) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)").param(userId).query(Boolean.class).single();
 	}
 
 	boolean isVerified(long userId) {
@@ -86,6 +96,21 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 		jdbc.sql("DELETE FROM spring_session WHERE principal_name = ?").param(email).update();
 		jdbc.sql("DELETE FROM api_tokens WHERE user_id = ?").param(userId).update();
 		return email;
+	}
+
+	/**
+	 * Deletes the account and, by cascade, all that belongs to it: monitors with their
+	 * history, status pages, alert settings and alerts not sent yet, tokens. Signs the
+	 * user out everywhere.
+	 */
+	@Transactional
+	void delete(long userId) {
+		events.publishEvent(new AccountDeletion(userId));
+		jdbc.sql("DELETE FROM users WHERE id = ? RETURNING email")
+			.param(userId)
+			.query(String.class)
+			.optional()
+			.ifPresent((email) -> jdbc.sql("DELETE FROM spring_session WHERE principal_name = ?").param(email).update());
 	}
 
 	record Account(long id, String email, boolean verified) {

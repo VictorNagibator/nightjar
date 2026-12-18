@@ -1,8 +1,6 @@
 package dev.nightjar.user;
 
 import java.io.IOException;
-import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -11,13 +9,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
-import org.springframework.web.ErrorResponseException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -33,13 +27,10 @@ final class LoginThrottleFilter extends OncePerRequestFilter {
 
 	private final ProblemResponses problems;
 
-	private final Clock clock;
-
-	LoginThrottleFilter(String loginUrl, LoginThrottle throttle, ProblemResponses problems, Clock clock) {
+	LoginThrottleFilter(String loginUrl, LoginThrottle throttle, ProblemResponses problems) {
 		this.login = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, loginUrl);
 		this.throttle = throttle;
 		this.problems = problems;
-		this.clock = clock;
 	}
 
 	@Override
@@ -55,13 +46,7 @@ final class LoginThrottleFilter extends OncePerRequestFilter {
 			chain.doFilter(request, response);
 			return;
 		}
-		// Rounded up, so that a client that waits as told is let in.
-		long seconds = Math.max(1, Duration.between(clock.instant(), blockedUntil.get()).toSeconds() + 1);
-		var ex = new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS, ProblemDetail.forStatusAndDetail(
-				HttpStatus.TOO_MANY_REQUESTS, "Too many failed logins; try again in %d seconds".formatted(seconds)),
-				null);
-		ex.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
-		problems.send(request, response, ex);
+		problems.send(request, response, throttle.refusal(blockedUntil.get()));
 	}
 
 }

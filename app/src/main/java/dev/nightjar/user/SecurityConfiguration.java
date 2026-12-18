@@ -1,7 +1,6 @@
 package dev.nightjar.user;
 
 import java.io.IOException;
-import java.time.Clock;
 
 import dev.nightjar.web.ContentSecurityPolicy;
 import dev.nightjar.web.Htmx;
@@ -110,8 +109,7 @@ class SecurityConfiguration {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http,
-			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, LoginThrottle throttle,
-			Clock clock) {
+			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver, LoginThrottle throttle) {
 		var problems = new ProblemResponses(resolver);
 		http.authorizeHttpRequests((requests) -> requests
 			.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/register").permitAll()
@@ -149,7 +147,7 @@ class SecurityConfiguration {
 				// Already counted as a failure before the password was checked.
 				problems.send(request, response, HttpStatus.UNAUTHORIZED, "Invalid email or password");
 			}));
-		http.addFilterBefore(new LoginThrottleFilter(LOGIN_URL, throttle, problems, clock),
+		http.addFilterBefore(new LoginThrottleFilter(LOGIN_URL, throttle, problems),
 				UsernamePasswordAuthenticationFilter.class);
 		http.logout((logout) -> logout.logoutUrl("/api/v1/auth/logout")
 			.logoutSuccessHandler((request, response, authentication) -> {

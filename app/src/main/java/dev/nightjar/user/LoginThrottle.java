@@ -16,9 +16,13 @@ import java.util.concurrent.TimeUnit;
 import dev.nightjar.web.ClientNetwork;
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.ErrorResponseException;
 
 /**
  * Counts failed logins per email and per client address in PostgreSQL, so that every
@@ -49,9 +53,14 @@ class LoginThrottle {
 	 * @return when logins become possible again, or empty if this one may proceed
 	 */
 	Optional<Instant> acquire(HttpServletRequest request) {
+		return acquire(request.getParameter(EMAIL_PARAMETER), request);
+	}
+
+	/** The same for a password asked for outside the login form. */
+	Optional<Instant> acquire(String email, HttpServletRequest request) {
 		Instant now = clock.instant();
 		Duration window = properties.failureWindow();
-		return keys(request).stream()
+		return keys(email, request).stream()
 			.map((key) -> count(key, now)
 				.filter((count) -> count.failures() > key.limit())
 				.map((count) -> count.windowStart().plus(window)))
@@ -61,10 +70,23 @@ class LoginThrottle {
 
 	/** The password was right: forgets the email's failures and takes back the attempt. */
 	void recordSuccess(HttpServletRequest request) {
-		jdbc.sql("DELETE FROM login_failures WHERE key_hash = :key")
-			.param("key", emailKey(request).hash())
-			.update();
+		recordSuccess(request.getParameter(EMAIL_PARAMETER), request);
+	}
+
+	void recordSuccess(String email, HttpServletRequest request) {
+		forgetEmail(email);
 		uncount(addressKey(request));
+	}
+
+	/** The answer to an attempt that {@link #acquire} refused: 429 with Retry-After. */
+	ErrorResponseException refusal(Instant blockedUntil) {
+		// Rounded up, so that a client that waits as told is let in.
+		long seconds = Math.max(1, Duration.between(clock.instant(), blockedUntil).toSeconds() + 1);
+		var ex = new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS, ProblemDetail.forStatusAndDetail(
+				HttpStatus.TOO_MANY_REQUESTS, "Too many failed logins; try again in %d seconds".formatted(seconds)),
+				null);
+		ex.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
+		return ex;
 	}
 
 	/** The owner proved it holds the address: forgets the failures of the email. */
@@ -74,7 +96,7 @@ class LoginThrottle {
 
 	/** Takes back an attempt that must not count as a failure. */
 	void release(HttpServletRequest request) {
-		keys(request).forEach(this::uncount);
+		keys(request.getParameter(EMAIL_PARAMETER), request).forEach(this::uncount);
 	}
 
 	private Optional<Count> count(Key key, Instant now) {
@@ -111,16 +133,12 @@ class LoginThrottle {
 			.update();
 	}
 
-	private List<Key> keys(HttpServletRequest request) {
-		return List.of(emailKey(request), addressKey(request));
+	private List<Key> keys(String email, HttpServletRequest request) {
+		return List.of(emailKey(email), addressKey(request));
 	}
 
 	private Key addressKey(HttpServletRequest request) {
 		return new Key(hash("address:" + ClientNetwork.of(request)), properties.maxFailuresPerAddress());
-	}
-
-	private Key emailKey(HttpServletRequest request) {
-		return emailKey(request.getParameter(EMAIL_PARAMETER));
 	}
 
 	private Key emailKey(String email) {

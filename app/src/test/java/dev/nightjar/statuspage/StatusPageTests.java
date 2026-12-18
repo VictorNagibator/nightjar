@@ -209,6 +209,22 @@ class StatusPageTests {
 	}
 
 	@Test
+	void doesNotSayThatACancelledIncidentIsOver() throws Exception {
+		long page = insertPage(currentUser.id(), slug);
+		jdbc.sql("INSERT INTO status_page_monitors (status_page_id, monitor_id) VALUES (?, ?)").params(page, shop).update();
+		long cancelled = insertIncident(shop, "Timeout", "now()");
+		jdbc.sql("UPDATE incidents SET resolution = 'CANCELLED' WHERE id = ?").param(cancelled).update();
+		jdbc.sql("INSERT INTO incident_notes (incident_id, text, created_at) VALUES (?, 'On it', now())")
+			.param(cancelled)
+			.update();
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous()))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("On it"), containsString("Incident, no longer tracked"),
+					containsString(", tracked until "), not(containsString("Incident, over")))));
+	}
+
+	@Test
 	void hidesPagesThatDoNotExist() throws Exception {
 		mvc.perform(get("/status/{slug}", slug).with(anonymous())).andExpect(status().isNotFound());
 		mvc.perform(get("/status/{slug}", "Not a page").with(anonymous())).andExpect(status().isNotFound());

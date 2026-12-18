@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import dev.nightjar.incident.Incident.Resolution;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -50,13 +52,13 @@ public class IncidentNotes {
 		}
 		Map<Long, Published> found = new LinkedHashMap<>();
 		jdbc.sql("""
-				SELECT i.id, i.monitor_id, i.started_at, i.resolved_at FROM incidents i
+				SELECT i.id, i.monitor_id, i.started_at, i.resolved_at, i.resolution FROM incidents i
 				WHERE i.monitor_id IN (:monitors) AND (i.resolved_at IS NULL OR i.resolved_at > :after)
 				    AND EXISTS (SELECT 1 FROM incident_notes n WHERE n.incident_id = i.id)
 				ORDER BY i.started_at DESC, i.id DESC
 				""").param("monitors", monitorIds).param("after", utc(endedAfter)).query((rs) -> {
 			found.put(rs.getLong("id"), new Published(rs.getLong("monitor_id"), instant(rs, "started_at"),
-					instant(rs, "resolved_at"), List.of()));
+					instant(rs, "resolved_at"), Resolution.CANCELLED.name().equals(rs.getString("resolution")), List.of()));
 		});
 		Map<Long, List<Note>> notes = find(found.keySet());
 		return found.entrySet()
@@ -138,12 +140,15 @@ public class IncidentNotes {
 	/**
 	 * An incident as visitors may see it, without its cause.
 	 * @param resolvedAt null while it is open
+	 * @param cancelled whether it ended by a change to the monitor, which says nothing
+	 * about whether the service is back
 	 * @param notes newest first
 	 */
-	public record Published(long monitorId, Instant startedAt, Instant resolvedAt, List<Note> notes) {
+	public record Published(long monitorId, Instant startedAt, Instant resolvedAt, boolean cancelled,
+			List<Note> notes) {
 
 		private Published with(List<Note> notes) {
-			return new Published(monitorId, startedAt, resolvedAt, notes);
+			return new Published(monitorId, startedAt, resolvedAt, cancelled, notes);
 		}
 
 	}

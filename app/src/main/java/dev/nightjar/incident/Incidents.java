@@ -63,6 +63,14 @@ class Incidents {
 			.list();
 	}
 
+	@Transactional(readOnly = true)
+	public Optional<Incident> find(long monitorId, long id) {
+		return jdbc.sql("SELECT " + COLUMNS + " FROM incidents WHERE monitor_id = ? AND id = ?")
+			.params(monitorId, id)
+			.query(Incidents::map)
+			.optional();
+	}
+
 	private long open(MonitorEvent.WentDown down) {
 		return jdbc.sql("INSERT INTO incidents (monitor_id, started_at, cause) VALUES (?, ?, ?) RETURNING id")
 			.params(down.monitor().id(), utc(down.since()), down.cause())

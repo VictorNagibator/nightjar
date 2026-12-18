@@ -117,6 +117,18 @@ class Monitor {
 	}
 
 	/**
+	 * Drops an unconfirmed outage that began before maintenance ended: the checks after it
+	 * must confirm one by themselves, or the outage would span the planned work. One
+	 * confirmed before the maintenance goes on.
+	 */
+	void forgetFailuresBefore(Instant maintenanceEnd) {
+		if (status != MonitorStatus.DOWN && failingSince != null && failingSince.isBefore(maintenanceEnd)) {
+			consecutiveFailures = 0;
+			failingSince = null;
+		}
+	}
+
+	/**
 	 * Returns an event if the monitor went down or recovered, and one if its certificate
 	 * has come close enough to expiring to warn about it.
 	 */

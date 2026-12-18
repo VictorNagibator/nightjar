@@ -41,15 +41,20 @@ class AccountSettingsPages {
 
 	private final PasswordConfirmation confirmation;
 
-	AccountSettingsPages(UserAccounts accounts, ApiTokens tokens, PasswordConfirmation confirmation) {
+	private final TwoFactor twoFactor;
+
+	AccountSettingsPages(UserAccounts accounts, ApiTokens tokens, PasswordConfirmation confirmation,
+			TwoFactor twoFactor) {
 		this.accounts = accounts;
 		this.tokens = tokens;
 		this.confirmation = confirmation;
+		this.twoFactor = twoFactor;
 	}
 
 	@GetMapping("/account")
 	String show(@AuthenticationPrincipal UserPrincipal user, Model model) {
 		addTokens(model, user.id());
+		TwoFactorPages.addStatus(twoFactor, user.id(), model);
 		return form(model, accounts.of(user.id()).getId(), false);
 	}
 

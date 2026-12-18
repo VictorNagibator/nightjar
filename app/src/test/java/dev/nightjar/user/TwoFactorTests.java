@@ -22,6 +22,7 @@ import static dev.nightjar.Xsrf.xsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -132,6 +133,27 @@ class TwoFactorTests {
 	void doesNotReplaceTheSecretOnceItIsOn() {
 		assertThat(twoFactor.begin(user)).isEmpty();
 		assertThat(twoFactor.confirm(user, code(0))).isEmpty();
+	}
+
+	@Test
+	void turnsItOnAndOffOnlyWithThePassword() throws Exception {
+		var signedIn = user(new UserPrincipal(user, EMAIL, null));
+		mvc.perform(post("/account/two-factor/disable").with(signedIn).with(xsrf()).param("password", "wrong password"))
+			.andExpect(status().isForbidden())
+			.andExpect(content().string(containsString("The password is wrong")));
+		assertThat(twoFactor.enabled(user)).isTrue();
+		mvc.perform(post("/account/two-factor/disable").with(signedIn).with(xsrf()).param("password", PASSWORD))
+			.andExpect(status().isOk());
+		assertThat(twoFactor.enabled(user)).isFalse();
+
+		mvc.perform(post("/account/two-factor").with(signedIn).with(xsrf())).andExpect(status().isForbidden());
+		mvc.perform(post("/account/two-factor").with(signedIn).with(xsrf()).param("password", PASSWORD))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("data:image/svg+xml")));
+		mvc.perform(post("/account/two-factor/confirm").with(signedIn).with(xsrf()).param("code", "nonsense"))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(containsString("data:image/svg+xml")));
+		assertThat(twoFactor.enabled(user)).isFalse();
 	}
 
 	/** @param offset in steps from the start of the test; one either way is accepted */

@@ -238,6 +238,10 @@ legend h2 { margin-bottom: .5rem; }
 .note-text { margin: .25rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 .published { margin-top: 1rem; border-top: 1px solid var(--grid); padding-top: .75rem; }
 
+/* Two-factor authentication */
+.qr-code { border: 1px solid var(--border); border-radius: 6px; }
+.codes { columns: 2; list-style: none; margin: .5rem 0 0; padding: 0; }
+
 /* API tokens */
 .grow { flex: 1; }
 form.row { align-items: end; }

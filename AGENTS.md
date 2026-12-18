@@ -72,5 +72,6 @@ Modules reach each other through a few public types (`Monitors`, `CurrentUser`, 
 
 - `docs/` describes behaviour in detail (architecture, alerts, uptime, security, API, operations). Update the matching page along with a change in behaviour.
 - `docs/decisions/` holds the architecture decision records. A changed decision gets a new record that supersedes the old one.
-- Commits follow Conventional Commits, with the module as scope: `feat(monitor): …`. Split larger work into refactoring, feature and docs commits, each passing the tests.
+- Commits follow Conventional Commits, with the module as scope: `feat(monitor): …`.
+- Keep commits small: each makes exactly one change, which its subject names in full. Never bundle unrelated changes. Split larger work into refactoring, feature and docs commits, each passing the tests.
 - Pushing a `v*.*.*` tag publishes a release with Docker images (`.github/workflows/release.yml`). The version is set in every `pom.xml`.

@@ -88,6 +88,8 @@ service should be back.
 
 - Every status page with the monitor shows them, newest first, with the times of the
   incident but never its cause: while it lasts, and for a week after it ended.
+- An incident cancelled by a change to the monitor appears as no longer tracked rather
+  than over, because the service may still be down.
 - An incident without updates is not shown, only its downtime in the uptime by day.
 - Updates are plain text of up to 1000 characters, at most 50 for each incident. They
   cannot be edited, but deleted and written again.

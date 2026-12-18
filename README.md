@@ -9,7 +9,7 @@ pages show uptime to anyone. Each user signs in and sees only their own monitors
 checks cannot be turned against our own network, and limits keep one account from
 overloading anyone.
 
-**Stack:** Java 25, Spring Boot 4.1, Spring Security, PostgreSQL 18, Flyway, Kafka,
+**Stack:** Java 25, Spring Boot 4.2, Spring Security, PostgreSQL 18, Flyway, Kafka,
 Spring Modulith (module boundary tests), Testcontainers; Thymeleaf, htmx and Chart.js
 for the pages; Prometheus and Grafana.
 

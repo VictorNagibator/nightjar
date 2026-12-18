@@ -41,7 +41,7 @@ A new setting that affects what is checked must go through `MonitorSettings`, `M
 
 ### Modules inside `app`
 
-Packages directly under `dev.nightjar` are Spring Modulith modules, and `ModularityTests` fails on cycles or on access to internals. Dependencies point one way: `web` ← `user` ← `monitor` ← `incident`, `checker`, `stats` ← `notification` (uses `incident`), `statuspage` (uses `stats`). Only `checker` and `notification` use the engine.
+Packages directly under `dev.nightjar` are Spring Modulith modules, and `ModularityTests` fails on cycles or on access to internals. Dependencies point one way: `web` ← `user` ← `monitor` ← `incident`, `checker`, `stats` ← `notification` (uses `incident`), `statuspage` (uses `incident`, `stats`). Only `checker` and `notification` use the engine.
 
 Modules reach each other through a few public types (`Monitors`, `CurrentUser`, `UserTimeZones`) and events. Each renders its own page fragments; the monitor page loads the others' fragments by URL through htmx, not through Java calls.
 

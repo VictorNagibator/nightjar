@@ -201,6 +201,8 @@ details summary { cursor: pointer; color: var(--accent); margin-top: .75rem; }
 label.plain { display: inline; font-weight: 500; }
 label.inline { display: inline-flex; align-items: center; gap: .5rem; }
 input.check { width: auto; }
+.order { white-space: nowrap; }
+.order button { padding: .2rem .6rem; }
 legend h2 { margin-bottom: .5rem; }
 .status-page { max-width: 820px; }
 .status-page .service h2 { margin: 0; }

@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.stringContainsInOrder;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -216,6 +217,22 @@ class StatusPageTests {
 			.andExpect(header().string("HX-Redirect", "/status-pages"));
 
 		mvc.perform(get("/status/{slug}", slug).with(anonymous())).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void keepsTheOrderTheOwnerChose() throws Exception {
+		long page = insertPage(currentUser.id(), slug);
+
+		// By name, Blog would come first.
+		mvc.perform(htmx(post("/status-pages/{id}", page)).with(xsrf())
+			.param("title", "Acme status")
+			.param("slug", slug)
+			.param("monitor", String.valueOf(shop), String.valueOf(blog))).andExpect(status().isOk());
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous()))
+			.andExpect(content().string(stringContainsInOrder("<h2>Shop</h2>", "<h2>Blog</h2>")));
+		mvc.perform(get("/status-pages/{id}", page))
+			.andExpect(content().string(stringContainsInOrder(">Shop</label>", ">Blog</label>")));
 	}
 
 	@Test

@@ -51,6 +51,7 @@
 						<th scope="col">Show</th>
 						<th scope="col">Monitor</th>
 						<th scope="col">Show its address</th>
+						<th scope="col" class="right">Order</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -63,6 +64,11 @@
 						<td><label class="plain inline"><input type="checkbox" name="showUrl" class="check" th:value="${id}"
 							th:checked="${choice.showUrl()}"><span class="url"
 							th:text="${choice.monitor().url()}">https://example.com</span></label></td>
+						<!-- The order of the rows is the order on the page: app.js moves them. -->
+						<td class="right order"><button type="button" data-move="up"
+							th:attr="aria-label=|Move ${choice.monitor().name()} up|">↑</button>
+							<button type="button" data-move="down"
+								th:attr="aria-label=|Move ${choice.monitor().name()} down|">↓</button></td>
 					</tr>
 				</tbody>
 			</table>

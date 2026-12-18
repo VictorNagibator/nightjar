@@ -135,16 +135,18 @@ class PublicStatusCache {
 
 	private Optional<PublicStatus> load(String slug) {
 		return statusPages.findBySlug(slug).map((page) -> {
-			Map<Long, Boolean> showUrl = statusPages.entries(page.id())
-				.stream()
-				.collect(Collectors.toMap(StatusPage.Entry::monitorId, StatusPage.Entry::showUrl));
+			List<StatusPage.Entry> entries = statusPages.entries(page.id());
 			// Scoped to the owner: a monitor that changed hands is not shown.
-			List<MonitorState> shown = monitors.findOwned(page.userId(), showUrl.keySet());
+			Map<Long, MonitorState> shown = monitors
+				.findOwned(page.userId(), entries.stream().map(StatusPage.Entry::monitorId).toList())
+				.stream()
+				.collect(Collectors.toMap(MonitorState::id, Function.identity()));
 			// The owner's days, the same for every visitor, so that the page can be cached.
 			ZoneId zone = timeZones.of(page.userId());
-			List<PublicStatus.Service> services = shown.stream()
-				.map((monitor) -> PublicStatus.Service.of(monitor, showUrl.get(monitor.id()),
-						uptime.lastDays(monitor.id(), DAYS, zone)))
+			List<PublicStatus.Service> services = entries.stream()
+				.filter((entry) -> shown.containsKey(entry.monitorId()))
+				.map((entry) -> PublicStatus.Service.of(shown.get(entry.monitorId()), entry.showUrl(),
+						uptime.lastDays(entry.monitorId(), DAYS, zone)))
 				.toList();
 			return PublicStatus.of(page.title(), clock.instant(), zone.getId(), DAYS, services);
 		});

@@ -120,9 +120,31 @@ class BrowserTests {
 		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("All monitors")).click();
 		assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Shop"))).isVisible();
 
+		addMonitor("Blog");
+		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Status pages")).click();
+		page.getByLabel("Title").fill("Acme status");
+		page.getByLabel("Address").fill("acme-" + UUID.randomUUID().toString().substring(0, 8));
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create page")).click();
+		page.waitForURL("**/status-pages/*");
+		assertThat(page.locator("tbody label.plain:not(.inline)")).hasText(new String[] { "Blog", "Shop" });
+		page.getByLabel("Blog", new Page.GetByLabelOptions().setExact(true)).check();
+		page.getByLabel("Shop", new Page.GetByLabelOptions().setExact(true)).check();
+		page.getByLabel("Move Shop up").click();
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Save")).click();
+		page.waitForURL("**/status-pages/*?saved");
+		assertThat(page.locator("tbody label.plain:not(.inline)")).hasText(new String[] { "Shop", "Blog" });
+
 		// Registration took the browser's time zone.
 		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(email)).click();
 		assertThat(page.getByLabel("Time zone")).hasValue("Asia/Novosibirsk");
+	}
+
+	private void addMonitor(String name) {
+		page.navigate("/");
+		page.getByLabel("Name").fill(name);
+		page.getByLabel("URL").fill("https://" + name.toLowerCase() + ".example.com/");
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Add monitor")).click();
+		page.waitForURL("**/monitors/*");
 	}
 
 	/** Swagger UI runs under the same Content Security Policy as the pages. */

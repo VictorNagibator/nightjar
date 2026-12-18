@@ -1,6 +1,5 @@
 package dev.nightjar.statuspage;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,9 +49,10 @@ class StatusPages {
 		return jdbc.sql(SELECT + " WHERE p.slug = ?").param(slug).query(StatusPage.class).optional();
 	}
 
+	/** In the owner's order. */
 	@Transactional(readOnly = true)
 	List<StatusPage.Entry> entries(long pageId) {
-		return jdbc.sql("SELECT monitor_id, show_url FROM status_page_monitors WHERE status_page_id = ?")
+		return jdbc.sql("SELECT monitor_id, show_url FROM status_page_monitors WHERE status_page_id = ? ORDER BY position, monitor_id")
 			.param(pageId)
 			.query(StatusPage.Entry.class)
 			.list();
@@ -83,11 +83,12 @@ class StatusPages {
 
 	/**
 	 * Replaces the page's settings and its monitors.
+	 * @param entries in the order in which the page shows them
 	 * @return false if the user has no such page
 	 * @throws StatusPageException if the address is taken by another page
 	 */
 	@Transactional
-	boolean update(long userId, long id, String title, String slug, Collection<StatusPage.Entry> entries) {
+	boolean update(long userId, long id, String title, String slug, List<StatusPage.Entry> entries) {
 		int updated;
 		try {
 			updated = jdbc.sql("UPDATE status_pages SET title = ?, slug = ?, updated_at = now() WHERE id = ? AND user_id = ?")
@@ -101,9 +102,12 @@ class StatusPages {
 			return false;
 		}
 		jdbc.sql("DELETE FROM status_page_monitors WHERE status_page_id = ?").param(id).update();
-		for (StatusPage.Entry entry : entries) {
-			jdbc.sql("INSERT INTO status_page_monitors (status_page_id, monitor_id, show_url) VALUES (?, ?, ?)")
-				.params(id, entry.monitorId(), entry.showUrl())
+		for (int position = 0; position < entries.size(); position++) {
+			StatusPage.Entry entry = entries.get(position);
+			jdbc.sql("""
+					INSERT INTO status_page_monitors (status_page_id, monitor_id, show_url, position)
+					VALUES (?, ?, ?, ?)""")
+				.params(id, entry.monitorId(), entry.showUrl(), position)
 				.update();
 		}
 		return true;

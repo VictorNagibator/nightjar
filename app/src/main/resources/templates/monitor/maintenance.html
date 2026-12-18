@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head>
+	<title>Maintenance · Nightjar</title>
+</head>
+<body>
+<main>
+	<h1>Maintenance</h1>
+	<p class="muted">Monitors are not checked during planned work: it opens no incident, sends no alert and counts
+		neither for nor against uptime. They are checked again right after it.</p>
+
+	<section class="card">
+		<h2>Plan maintenance</h2>
+		<form th:fragment="plan-form" class="form" hx-post="/maintenance" hx-swap="outerHTML"
+				hx-disabled-elt="find button[type=submit]"
+				th:with="titleError=${errors != null ? errors['title'] : null},
+					startError=${errors != null ? errors['startsAt'] : null},
+					endError=${errors != null ? errors['endsAt'] : null}">
+			<p class="alert" role="alert" th:if="${alert}" th:text="${alert}">Choose at least one monitor</p>
+			<label>Title
+				<input name="title" required maxlength="100" placeholder="Database upgrade"
+					th:value="${form != null ? form.title() : ''}" th:attr="aria-invalid=${titleError != null}">
+			</label>
+			<div class="form-grid">
+				<label>Starts
+					<input name="startsAt" type="datetime-local" th:value="${form != null ? form.startsAt() : ''}"
+						th:attr="aria-invalid=${startError != null}">
+				</label>
+				<label>Ends
+					<input name="endsAt" type="datetime-local" required th:value="${form != null ? form.endsAt() : ''}"
+						th:attr="aria-invalid=${endError != null}">
+				</label>
+			</div>
+			<p class="hint muted">Times are in <span th:text="${zone}">UTC</span>. Leave the start empty to begin now.</p>
+			<p class="field-error" th:if="${titleError}" th:text="|Title: ${titleError}|">Title: required</p>
+			<p class="field-error" th:if="${startError}" th:text="|Starts: ${startError}|">Starts: invalid</p>
+			<p class="field-error" th:if="${endError}" th:text="|Ends: ${endError}|">Ends: required</p>
+			<fieldset>
+				<legend>Monitors</legend>
+				<p class="muted" th:if="${monitors.isEmpty()}">You have no monitors yet. <a th:href="@{/}">Add one</a> first.</p>
+				<div class="form-grid texts">
+					<label class="plain inline" th:each="monitor : ${monitors}"><input type="checkbox" name="monitor"
+						class="check" th:value="${monitor.id()}"
+						th:checked="${form != null and form.monitor().contains(monitor.id())}"><span
+						th:text="${monitor.name()}">Shop</span></label>
+				</div>
+			</fieldset>
+			<div><button type="submit" class="primary">Plan</button></div>
+		</form>
+	</section>
+
+	<section class="card">
+		<p class="empty" th:if="${windows.isEmpty()}">No maintenance planned.</p>
+		<table th:unless="${windows.isEmpty()}">
+			<thead>
+				<tr>
+					<th scope="col">State</th>
+					<th scope="col">Maintenance</th>
+					<th scope="col">Starts</th>
+					<th scope="col">Ends</th>
+					<th scope="col"><span class="visually-hidden">Actions</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr th:each="window : ${windows}">
+					<td><span class="status" th:classappend="${window.statusClass()}"
+						th:text="${window.state()}">Planned</span></td>
+					<td>
+						<strong th:text="${window.title()}">Database upgrade</strong>
+						<div class="url" th:text="${window.monitors()}">Shop, Blog</div>
+					</td>
+					<td><time th:datetime="${window.startsAt()}" th:text="${window.startsAt()}">2026-12-18T22:00:00Z</time></td>
+					<td><time th:datetime="${window.endsAt()}" th:text="${window.endsAt()}">2026-12-18T23:00:00Z</time></td>
+					<td class="right">
+						<button type="button" th:if="${window.running()}" th:attr="hx-delete=|/maintenance/${window.id()}|"
+							hx-confirm="End this maintenance now? Its monitors are checked again at once.">End now</button>
+						<button type="button" class="danger" th:unless="${window.running() or window.over()}"
+							th:attr="hx-delete=|/maintenance/${window.id()}|"
+							hx-confirm="Call off this maintenance?">Call off</button>
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</section>
+</main>
+</body>
+</html>

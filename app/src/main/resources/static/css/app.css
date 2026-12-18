@@ -150,6 +150,7 @@ button[disabled] { opacity: .6; cursor: progress; }
 .status.down::before { background: var(--critical); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .status.pending::before { border: 2px solid var(--neutral); border-radius: 50%; }
 .status.paused::before { border-left: 3px solid var(--neutral); border-right: 3px solid var(--neutral); width: 9px; }
+.status.maintenance::before { background: var(--warning); transform: rotate(45deg) scale(.8); }
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; }

@@ -12,6 +12,10 @@
 			<h1 th:text="${monitor.name()}">Shop</h1>
 			<div class="url"><span th:text="${monitor.method()}">GET</span> <span th:text="${monitor.url()}">url</span>
 				· every <span th:text="${monitor.interval()}">1 min</span></div>
+			<div class="url" th:if="${monitor.underMaintenance()}">Not checked during
+				<a th:href="@{/maintenance}">maintenance</a> until
+				<time th:datetime="${monitor.maintenanceUntil()}"
+					th:text="${monitor.maintenanceUntil()}">2026-12-18T23:00:00Z</time></div>
 			<div class="url certificate" th:if="${monitor.certificate() != null}"
 					th:classappend="${monitor.certificateExpiring()} ? 'expiring'">
 				TLS certificate of <span th:text="${monitor.certificate().host()}">example.com</span>

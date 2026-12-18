@@ -128,7 +128,9 @@ class HourlyStats {
 		}
 		Instant to = from.plus(MAX_BATCH).isBefore(until) ? from.plus(MAX_BATCH) : until;
 		jdbc.sql("INSERT INTO monitor_hourly_stats (monitor_id, " + COLUMNS + ") " + COMPUTE.formatted(MAX_COVERAGE, "")
+				// The foreign key locks the monitors in this order, as deleting an account does.
 				+ """
+						ORDER BY monitor_id, hour
 						ON CONFLICT (monitor_id, hour) DO UPDATE SET
 						    observed_ms = excluded.observed_ms, down_ms = excluded.down_ms, checks = excluded.checks,
 						    failed_checks = excluded.failed_checks, avg_latency_ms = excluded.avg_latency_ms,

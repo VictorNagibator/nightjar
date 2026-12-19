@@ -3,6 +3,7 @@ package dev.nightjar.user;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
+import java.util.Locale;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -35,7 +36,7 @@ final class Totp {
 			byte[] hash = mac.doFinal(ByteBuffer.allocate(Long.BYTES).putLong(step).array());
 			int offset = hash[hash.length - 1] & 0xf;
 			int number = ByteBuffer.wrap(hash, offset, Integer.BYTES).getInt() & 0x7fffffff;
-			return "%06d".formatted(number % 1_000_000);
+			return String.format(Locale.ROOT, "%06d", number % 1_000_000);
 		}
 		catch (GeneralSecurityException ex) {
 			throw new IllegalStateException("HMAC-SHA1 is always available", ex);

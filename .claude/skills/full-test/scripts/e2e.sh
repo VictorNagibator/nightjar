@@ -45,7 +45,7 @@ case ${1:-} in
 			mkdir -p "$cache/$version"
 			npm install --silent --no-audit --no-fund --prefix "$cache/$version" "playwright@$version"
 		fi
-		"$cache/$version/node_modules/.bin/playwright" install --only-shell chromium
+		"$cache/$version/node_modules/.bin/playwright" install chromium
 		PLAYWRIGHT_HOME=$cache/$version exec node "$here/walk.mjs" "$@"
 		;;
 	logs)

@@ -111,6 +111,11 @@ const follow = async (name, root = page) => {
 	await link(name, root).click();
 	await root.waitForLoadState('load');
 };
+/** Waits for the page that a button reloads, known by something only the new one shows, and for its scripts. */
+const reloaded = async (sign) => {
+	await expect(sign).toBeVisible();
+	await page.waitForLoadState('load');
+};
 const heading = (name, root = page) => root.getByRole('heading', { name, exact: true });
 
 async function poll(what, seconds, probe) {
@@ -257,9 +262,9 @@ await stage('statistics', ['first check'], async () => {
 
 await stage('pause, resume and edit', ['first check'], async () => {
 	await button('Pause').click();
-	await expect(button('Resume')).toBeVisible();
+	await reloaded(button('Resume'));
 	await button('Resume').click();
-	await expect(button('Pause')).toBeVisible();
+	await reloaded(button('Pause'));
 	await page.getByLabel('Name').fill('Web shop');
 	await button('Save').click();
 	await expect(heading('Web shop')).toBeVisible();

@@ -1,5 +1,9 @@
 package dev.nightjar.user;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
 import dev.nightjar.web.PageController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -14,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 /**
  * The part of the account page that turns two-factor authentication on and off. Both
  * take the password: with a stolen session alone, turning it on would lock the owner out.
+ * Finishing a setup takes none, so it neither shows the key again nor lets codes be guessed.
  */
 @PageController
 class TwoFactorPages {
@@ -26,9 +31,12 @@ class TwoFactorPages {
 
 	private final PasswordConfirmation confirmation;
 
-	TwoFactorPages(TwoFactor twoFactor, PasswordConfirmation confirmation) {
+	private final LoginThrottle throttle;
+
+	TwoFactorPages(TwoFactor twoFactor, PasswordConfirmation confirmation, LoginThrottle throttle) {
 		this.twoFactor = twoFactor;
 		this.confirmation = confirmation;
+		this.throttle = throttle;
 	}
 
 	/** Shows the key to add to the authenticator app. */
@@ -45,14 +53,26 @@ class TwoFactorPages {
 	@PostMapping(BASE + "/confirm")
 	String confirm(@AuthenticationPrincipal UserPrincipal user, @RequestParam(defaultValue = "") String code,
 			HttpServletResponse response, Model model) {
-		twoFactor.confirm(user.id(), code)
-			.ifPresentOrElse((codes) -> model.addAttribute("recoveryCodes", codes),
-					() -> twoFactor.pending(user.id()).ifPresent((secret) -> {
-						response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
-						model.addAttribute("twoFactorError",
-								"This code is wrong. Check that the clock of your phone is right, and try the next one.");
-						addKey(model, user, secret);
-					}));
+		// Without a setup there is nothing to guess, and counting would only lock the user out.
+		if (!twoFactor.pending(user.id())) {
+			return section(user, model);
+		}
+		Optional<Instant> blockedUntil = throttle.acquireCode(user.id());
+		if (blockedUntil.isPresent()) {
+			addError(throttle.refusal(blockedUntil.get()), response, model);
+			return section(user, model);
+		}
+		Optional<List<String>> recoveryCodes = twoFactor.confirm(user.id(), code);
+		if (recoveryCodes.isPresent()) {
+			throttle.forgetCodes(user.id());
+			model.addAttribute("recoveryCodes", recoveryCodes.get());
+		}
+		else {
+			response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
+			model.addAttribute("twoFactorError",
+					"This code is wrong. Check that the clock of your phone is right, and try the next one.");
+			model.addAttribute("codeExpected", true);
+		}
 		return section(user, model);
 	}
 
@@ -72,14 +92,19 @@ class TwoFactorPages {
 			return true;
 		}
 		catch (ErrorResponseException ex) {
-			response.setStatus(ex.getStatusCode().value());
-			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
-			model.addAttribute("twoFactorError", ex.getBody().getDetail());
+			addError(ex, response, model);
 			return false;
 		}
 	}
 
+	private static void addError(ErrorResponseException ex, HttpServletResponse response, Model model) {
+		response.setStatus(ex.getStatusCode().value());
+		ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+		model.addAttribute("twoFactorError", ex.getBody().getDetail());
+	}
+
 	private static void addKey(Model model, UserPrincipal user, byte[] secret) {
+		model.addAttribute("codeExpected", true);
 		model.addAttribute("key", Totp.base32(secret).replaceAll("(.{4})(?=.)", "$1 "));
 		model.addAttribute("qrCode", QrCode.dataUri(Totp.uri(user.getUsername(), secret)));
 	}

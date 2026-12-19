@@ -48,7 +48,9 @@ authenticator app (TOTP, RFC 6238: six digits, every 30 seconds) besides the pas
 - Turning it on gives ten recovery codes of 80 random bits, each good for one sign-in
   without the app. Only their hashes are stored.
 - Turning it on or off takes the password: with a stolen session alone, someone could
-  otherwise lock the owner out.
+  otherwise lock the owner out. For the same reason the key is shown only right after the
+  password, not again after a wrong code, and wrong codes in a setup count towards the
+  limit per account.
 - Resetting the password leaves it on. Someone who lost both the app and the recovery
   codes needs the operator, who can turn it off in the database once sure who is asking:
   `DELETE FROM two_factor WHERE user_id = …`.

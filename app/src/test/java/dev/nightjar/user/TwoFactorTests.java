@@ -22,6 +22,7 @@ import static dev.nightjar.Xsrf.xsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -181,8 +182,50 @@ class TwoFactorTests {
 			.andExpect(content().string(containsString("data:image/svg+xml")));
 		mvc.perform(post("/account/two-factor/confirm").with(signedIn).with(xsrf()).param("code", "nonsense"))
 			.andExpect(status().isUnprocessableContent())
-			.andExpect(content().string(containsString("data:image/svg+xml")));
+			.andExpect(content().string(containsString("name=\"code\"")));
 		assertThat(twoFactor.enabled(user)).isFalse();
+	}
+
+	/** Else a stolen session could finish a setup that the owner left, and lock the owner out. */
+	@Test
+	void doesNotShowTheKeyAgainWithoutThePassword() throws Exception {
+		twoFactor.disable(user);
+		secret = twoFactor.begin(user).orElseThrow();
+
+		confirm("nonsense").andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(not(containsString("data:image/svg+xml"))))
+			.andExpect(content().string(not(containsString("Key:"))));
+
+		confirm(code(0)).andExpect(status().isOk()).andExpect(content().string(containsString("recovery codes")));
+		assertThat(twoFactor.enabled(user)).isTrue();
+	}
+
+	@Test
+	void limitsGuessesAtTheCodeThatFinishesASetup() throws Exception {
+		twoFactor.disable(user);
+		secret = twoFactor.begin(user).orElseThrow();
+		for (int i = 0; i < 5; i++) {
+			confirm("nonsense").andExpect(status().isUnprocessableContent());
+		}
+
+		confirm(code(0)).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+		assertThat(twoFactor.enabled(user)).isFalse();
+	}
+
+	/** Else a stolen session could keep the owner from signing in. */
+	@Test
+	void countsNoCodesWithoutASetup() throws Exception {
+		for (int i = 0; i < 6; i++) {
+			confirm("nonsense").andExpect(status().isOk());
+		}
+
+		login(PASSWORD, code(0)).andExpect(status().isNoContent());
+	}
+
+	private ResultActions confirm(String code) throws Exception {
+		return mvc.perform(post("/account/two-factor/confirm").with(user(new UserPrincipal(user, EMAIL, null)))
+			.with(xsrf())
+			.param("code", code));
 	}
 
 	/** @param offset in steps from when it was turned on; one either way is accepted */

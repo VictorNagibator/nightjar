@@ -68,12 +68,12 @@ class TwoFactor {
 				""").params(userId, secret).query(byte[].class).optional();
 	}
 
-	/** The secret of a setup that is not finished. */
-	Optional<byte[]> pending(long userId) {
-		return jdbc.sql("SELECT secret FROM two_factor WHERE user_id = ? AND enabled_at IS NULL")
+	/** Whether a setup waits for {@link #confirm}. */
+	boolean pending(long userId) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM two_factor WHERE user_id = ? AND enabled_at IS NULL)")
 			.param(userId)
-			.query(byte[].class)
-			.optional();
+			.query(Boolean.class)
+			.single();
 	}
 
 	/**
@@ -82,7 +82,7 @@ class TwoFactor {
 	 */
 	@Transactional
 	Optional<List<String>> confirm(long userId, String code) {
-		if (pending(userId).isEmpty() || !acceptAppCode(userId, normalize(code))) {
+		if (!pending(userId) || !acceptAppCode(userId, normalize(code))) {
 			return Optional.empty();
 		}
 		int enabled = jdbc.sql("UPDATE two_factor SET enabled_at = ? WHERE user_id = ? AND enabled_at IS NULL")

@@ -22,14 +22,16 @@
 			<button type="button" class="link">Use it</button></p>
 		<div><button type="submit" class="primary">Save</button></div>
 	</form>
+	<section th:replace="~{user/two-factor :: section}"></section>
 	<section th:fragment="tokens" id="api-tokens" class="card form">
 		<div class="row spread">
 			<h2>API tokens</h2>
 			<span class="muted num" th:text="|${tokens.size()} of ${tokenLimit}|">1 of 10</span>
 		</div>
 		<p class="muted">A script can use the <a href="/swagger-ui.html">REST API</a> with a token instead of signing
-			in: it sends <code>Authorization: Bearer</code> and the token. A token acts as you on everything but
-			tokens, until you revoke it; changing your password revokes them all.</p>
+			in: it sends <code>Authorization: Bearer</code> and the token. A token can do all that you
+			can, except manage tokens and delete the account, until you revoke it; changing your password revokes
+			them all.</p>
 		<div class="notice" role="status" th:if="${createdToken}">
 			<p>Copy the token now: it is not shown again.</p>
 			<div class="row token-row">

@@ -178,6 +178,45 @@ class BrowserTests {
 		assertThat(page.getByText("Not found")).hasCount(0);
 	}
 
+	/** The login form gets a field for the code and keeps the password typed before. */
+	@Test
+	void turnsOnTwoFactorAuthenticationAndSignsInWithIt() {
+		String email = "browser-" + UUID.randomUUID() + "@example.com";
+		String password = "a long passphrase";
+		page.navigate("/register");
+		page.getByLabel("Email").fill(email);
+		page.getByLabel("Password").fill(password);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create account")).click();
+		page.waitForURL("**/login?registered**");
+		page.getByLabel("Email").fill(email);
+		page.getByLabel("Password").fill(password);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click();
+		page.waitForURL("**/");
+
+		page.navigate("/account");
+		page.getByLabel("Your password, to set it up").fill(password);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Set up")).click();
+		Locator qrCode = page.getByAltText("QR code with the key below");
+		assertThat(qrCode).isVisible();
+		// Drawn, rather than refused by the Content Security Policy.
+		assertThat((int) qrCode.evaluate("(image) => image.decode().then(() => image.naturalWidth)")).isPositive();
+		String key = page.locator("#two-factor form code").textContent();
+		page.getByLabel("Code from the app").fill(AuthenticatorApp.code(key));
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Turn on")).click();
+		assertThat(page.locator(".codes li")).hasCount(10);
+		String recoveryCode = page.locator(".codes li").first().textContent();
+
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign out")).click();
+		page.waitForURL("**/login");
+		page.getByLabel("Email").fill(email);
+		page.getByLabel("Password").fill(password);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click();
+		page.getByLabel("Code").fill(recoveryCode);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click();
+		page.waitForURL("**/");
+		assertThat(page.getByText(email)).isVisible();
+	}
+
 	private void addMonitor(String name) {
 		page.navigate("/");
 		page.getByLabel("Name").fill(name);

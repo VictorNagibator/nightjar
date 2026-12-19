@@ -98,6 +98,14 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 		return email;
 	}
 
+	/** Signs the user out everywhere but in the given session. */
+	void endOtherSessions(long userId, String sessionId) {
+		jdbc.sql("""
+				DELETE FROM spring_session
+				WHERE principal_name = (SELECT email FROM users WHERE id = ?) AND session_id <> ?
+				""").params(userId, sessionId).update();
+	}
+
 	/**
 	 * Deletes the account and, by cascade, all that belongs to it: monitors with their
 	 * history, status pages, alert settings and alerts not sent yet, tokens. Signs the

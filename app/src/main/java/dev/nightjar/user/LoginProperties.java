@@ -10,7 +10,8 @@ import org.springframework.validation.annotation.Validated;
 
 /**
  * @param maxFailuresPerEmail failed logins to one email before it is refused for the rest
- * of the window, whatever the password
+ * of the window, whatever the password; also the limit on wrong codes of one user's second
+ * factor
  * @param maxFailuresPerAddress the same for one client address, or one IPv6 /64 network
  * @param failureWindow how long failures are counted from the first one
  */

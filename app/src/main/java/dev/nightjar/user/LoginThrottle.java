@@ -59,13 +59,25 @@ class LoginThrottle {
 	/** The same for a password asked for outside the login form. */
 	Optional<Instant> acquire(String email, HttpServletRequest request) {
 		Instant now = clock.instant();
-		Duration window = properties.failureWindow();
 		return keys(email, request).stream()
-			.map((key) -> count(key, now)
-				.filter((count) -> count.failures() > key.limit())
-				.map((count) -> count.windowStart().plus(window)))
+			.map((key) -> countAndCheck(key, now))
 			.flatMap(Optional::stream)
 			.max(Instant::compareTo);
+	}
+
+	/**
+	 * Counts an attempt at the code of the second factor as failed until
+	 * {@link #forgetCodes} says otherwise. Counted apart from the email, whose failures a
+	 * password reset forgets: holding the mailbox must not help guessing the code.
+	 * @return when codes are taken again, or empty if this one may be checked
+	 */
+	Optional<Instant> acquireCode(long userId) {
+		return countAndCheck(codeKey(userId), clock.instant());
+	}
+
+	/** The code was right: forgets the wrong ones before it. */
+	void forgetCodes(long userId) {
+		forget(codeKey(userId));
 	}
 
 	/** The password was right: forgets the email's failures and takes back the attempt. */
@@ -91,12 +103,21 @@ class LoginThrottle {
 
 	/** The owner proved it holds the address: forgets the failures of the email. */
 	void forgetEmail(String email) {
-		jdbc.sql("DELETE FROM login_failures WHERE key_hash = :key").param("key", emailKey(email).hash()).update();
+		forget(emailKey(email));
 	}
 
 	/** Takes back an attempt that must not count as a failure. */
 	void release(HttpServletRequest request) {
 		keys(request.getParameter(EMAIL_PARAMETER), request).forEach(this::uncount);
+	}
+
+	private void forget(Key key) {
+		jdbc.sql("DELETE FROM login_failures WHERE key_hash = :key").param("key", key.hash()).update();
+	}
+
+	private Optional<Instant> countAndCheck(Key key, Instant now) {
+		return count(key, now).filter((count) -> count.failures() > key.limit())
+			.map((count) -> count.windowStart().plus(properties.failureWindow()));
 	}
 
 	private Optional<Count> count(Key key, Instant now) {
@@ -144,6 +165,10 @@ class LoginThrottle {
 	private Key emailKey(String email) {
 		String normalized = (email != null) ? email.strip().toLowerCase(Locale.ROOT) : "";
 		return new Key(hash("email:" + normalized), properties.maxFailuresPerEmail());
+	}
+
+	private Key codeKey(long userId) {
+		return new Key(hash("code:" + userId), properties.maxFailuresPerEmail());
 	}
 
 	private static OffsetDateTime utc(Instant instant) {

@@ -1,0 +1,47 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="section" id="two-factor" class="card form">
+	<div class="row spread">
+		<h2>Two-factor authentication</h2>
+		<span class="status" th:classappend="${twoFactorEnabled} ? 'up' : 'paused'"
+			th:text="${twoFactorEnabled} ? 'On' : 'Off'">Off</span>
+	</div>
+	<p class="alert" role="alert" th:if="${twoFactorError}" th:text="${twoFactorError}">The password is wrong</p>
+
+	<div class="notice" role="status" th:if="${recoveryCodes}">
+		<p>It is on. Keep these recovery codes somewhere safe: each signs you in once, should you lose your phone.
+			They are not shown again.</p>
+		<ul class="codes"><li th:each="code : ${recoveryCodes}"><code th:text="${code}">abcd-efgh-ijkl-mnop</code></li></ul>
+		<p>You are signed out everywhere else. API tokens still work: revoke any that you do not know.</p>
+	</div>
+
+	<form class="form" th:if="${codeExpected}" hx-post="/account/two-factor/confirm" hx-target="#two-factor" hx-swap="outerHTML"
+			hx-disabled-elt="find button">
+		<p th:if="${key}">Scan this with an authenticator app, or type the key into it, then enter the code that it shows.</p>
+		<img class="qr-code" th:if="${key}" th:src="${qrCode}" alt="QR code with the key below" width="200" height="200">
+		<p th:if="${key}">Key: <code th:text="${key}">ABCD EFGH</code></p>
+		<label>Code from the app
+			<input name="code" inputmode="numeric" autocomplete="one-time-code" required>
+		</label>
+		<div><button type="submit" class="primary">Turn on</button></div>
+	</form>
+
+	<form class="form" th:unless="${twoFactorEnabled or key != null}" hx-post="/account/two-factor" hx-target="#two-factor"
+			hx-swap="outerHTML" hx-disabled-elt="find button">
+		<p class="muted" th:if="${codeExpected}">Lost the key? Start again with a new one.</p>
+		<p class="muted" th:unless="${codeExpected}">Signing in then takes a code from an app on your phone besides the password. API tokens go on
+			working without one.</p>
+		<label>Your password, to set it up
+			<input type="password" name="password" autocomplete="current-password" required>
+		</label>
+		<div><button type="submit" class="primary">Set up</button></div>
+	</form>
+
+	<form class="form" th:if="${twoFactorEnabled}" hx-post="/account/two-factor/disable" hx-target="#two-factor"
+			hx-swap="outerHTML" hx-disabled-elt="find button">
+		<p class="muted"><span th:text="|Recovery codes left: ${recoveryCodesLeft}.|">Recovery codes left: 10.</span>
+			For new ones, turn it off and set it up again.</p>
+		<label>Your password, to turn it off
+			<input type="password" name="password" autocomplete="current-password" required>
+		</label>
+		<div><button type="submit" class="danger">Turn off</button></div>
+	</form>
+</section>

@@ -42,7 +42,8 @@ for the pages; Prometheus and Grafana.
 - **Maintenance windows:** planned work opens no incident and leaves uptime alone.
 - **Public status pages** with 90 days of daily uptime, cacheable by any proxy or CDN.
 - **Safe to open to strangers:** SSRF protection at connect time, per-address
-  connection limits, login and registration throttling, confirmed email addresses.
+  connection limits, login and registration throttling, two-factor authentication, confirmed email
+  addresses.
 - **Scales out:** any number of web instances share one database without a
   coordinator, and checker services take work from Kafka.
 - **REST API** for everything the pages do, described in OpenAPI, with personal API

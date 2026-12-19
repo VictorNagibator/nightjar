@@ -34,6 +34,33 @@ Scripts use the API with personal tokens instead of a session; see
 - At most 10 tokens per account. The time of last use is recorded to the minute, so
   that a request does not write to the database each time.
 
+## Two-factor authentication
+
+Users can turn it on on the Account page. Signing in then takes a code from an
+authenticator app (TOTP, RFC 6238: six digits, every 30 seconds) besides the password.
+
+- The code goes in the same request as the email and password, so that nobody is ever
+  half signed in. The server asks for it only after the password matched.
+- A code works once, and one step early or late, for clocks that are off. A wrong one
+  counts as a failed login, with the same [limits](#limits). Wrong codes are also counted
+  per account, 5 in 15 minutes, and resetting the password does not lift that limit:
+  otherwise whoever holds the mailbox could go on guessing.
+- Turning it on gives ten recovery codes of 80 random bits, each good for one sign-in
+  without the app. Only their hashes are stored.
+- Turning it on ends the user's other sessions, since someone who stole the password may
+  be signed in already. API tokens stay, and the page says to check them.
+- Turning it on or off takes the password: with a stolen session alone, someone could
+  otherwise lock the owner out. For the same reason the key is shown only right after the
+  password, not again after a wrong code, and wrong codes in a setup count towards the
+  limit per account. A setup not finished within 15 minutes expires.
+- Resetting the password leaves it on. Someone who lost both the app and the recovery
+  codes needs the operator, who can turn it off in the database once sure who is asking:
+  `DELETE FROM two_factor WHERE user_id = …`.
+- The app's secret is stored in the clear, since computing the codes takes the secret
+  itself. It protects against stolen passwords, not against a stolen database.
+- API tokens work without a code. Making one takes a session, and so the code.
+- The QR code is drawn by the application; the secret goes to no other service.
+
 ## Email confirmation and password reset
 
 On when the server can send email (`spring.mail.host`, see

@@ -342,7 +342,9 @@ await stage('visitors see the outage', ['the site goes down', 'publish a status 
 	// The public page is cached for a minute.
 	await poll('the outage on the status page', 90, async () => {
 		await visitor.goto(`/status/${slug}`);
-		return (await visitor.locator('.banner').textContent()).includes('Some services are down');
+		// Not the banner: the monitor of a private address is down all along.
+		const shop = visitor.locator('.service').filter({ has: visitor.getByRole('heading', { name: /shop/i }) });
+		return (await shop.locator('.status').textContent()).trim() === 'Down';
 	});
 	return visitor;
 });

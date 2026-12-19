@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +28,9 @@ class TwoFactor {
 
 	/** Steps before and after the current one whose codes are taken, for clocks that are off. */
 	private static final int TOLERANCE = 1;
+
+	/** How long a setup may take; after that the key is as good as lost. */
+	static final Duration SETUP_LIFETIME = Duration.ofMinutes(15);
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -61,17 +66,20 @@ class TwoFactor {
 		byte[] secret = new byte[Totp.SECRET_BYTES];
 		RANDOM.nextBytes(secret);
 		return jdbc.sql("""
-				INSERT INTO two_factor (user_id, secret) VALUES (?, ?)
-				ON CONFLICT (user_id) DO UPDATE SET secret = EXCLUDED.secret, last_step = 0
+				INSERT INTO two_factor (user_id, secret, started_at) VALUES (?, ?, ?)
+				ON CONFLICT (user_id) DO UPDATE
+				SET secret = EXCLUDED.secret, started_at = EXCLUDED.started_at, last_step = 0
 				WHERE two_factor.enabled_at IS NULL
 				RETURNING secret
-				""").params(userId, secret).query(byte[].class).optional();
+				""").params(userId, secret, utc(clock.instant())).query(byte[].class).optional();
 	}
 
-	/** Whether a setup waits for {@link #confirm}. */
+	/** Whether a setup waits for {@link #confirm} and has not expired. */
 	boolean pending(long userId) {
-		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM two_factor WHERE user_id = ? AND enabled_at IS NULL)")
-			.param(userId)
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM two_factor WHERE user_id = ? AND enabled_at IS NULL AND started_at > ?)
+				""")
+			.params(userId, utc(clock.instant().minus(SETUP_LIFETIME)))
 			.query(Boolean.class)
 			.single();
 	}
@@ -79,6 +87,7 @@ class TwoFactor {
 	/**
 	 * Turns the second factor on if the code shows that the app has the secret.
 	 * @return the recovery codes, the only time they are seen, or empty if the code is wrong
+	 * or the setup expired
 	 */
 	@Transactional
 	Optional<List<String>> confirm(long userId, String code) {
@@ -86,7 +95,7 @@ class TwoFactor {
 			return Optional.empty();
 		}
 		int enabled = jdbc.sql("UPDATE two_factor SET enabled_at = ? WHERE user_id = ? AND enabled_at IS NULL")
-			.params(clock.instant().atOffset(ZoneOffset.UTC), userId)
+			.params(utc(clock.instant()), userId)
 			.update();
 		if (enabled == 0) {
 			return Optional.empty();
@@ -139,6 +148,10 @@ class TwoFactor {
 			}
 		}
 		return false;
+	}
+
+	private static OffsetDateTime utc(Instant instant) {
+		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 	/** People type the spaces and hyphens that codes are shown with, or leave them out. */

@@ -201,6 +201,23 @@ class TwoFactorTests {
 	}
 
 	@Test
+	void refusesToFinishASetupLeftForLong() throws Exception {
+		twoFactor.disable(user);
+		secret = twoFactor.begin(user).orElseThrow();
+		jdbc.sql("UPDATE two_factor SET started_at = started_at - interval '15 minutes' WHERE user_id = ?")
+			.param(user)
+			.update();
+
+		confirm(code(0)).andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(containsString("expired")));
+		assertThat(twoFactor.enabled(user)).isFalse();
+
+		secret = twoFactor.begin(user).orElseThrow();
+		confirm(code(0)).andExpect(status().isOk());
+		assertThat(twoFactor.enabled(user)).isTrue();
+	}
+
+	@Test
 	void limitsGuessesAtTheCodeThatFinishesASetup() throws Exception {
 		twoFactor.disable(user);
 		secret = twoFactor.begin(user).orElseThrow();

@@ -55,6 +55,10 @@ class TwoFactorPages {
 			HttpServletResponse response, Model model) {
 		// Without a setup there is nothing to guess, and counting would only lock the user out.
 		if (!twoFactor.pending(user.id())) {
+			if (!twoFactor.enabled(user.id())) {
+				response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
+				model.addAttribute("twoFactorError", "This setup has expired. Start again");
+			}
 			return section(user, model);
 		}
 		Optional<Instant> blockedUntil = throttle.acquireCode(user.id());

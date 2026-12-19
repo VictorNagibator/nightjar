@@ -44,7 +44,7 @@
 				<strong th:text="${userEmail}">you@example.com</strong>.</p>
 			<p th:unless="${emailEnabled}">Get an email at <strong th:text="${userEmail}">you@example.com</strong>
 				when a monitor goes down, when it recovers, and before a certificate expires.</p>
-			<form hx-post="/settings/email" hx-target="#email-alerts" hx-swap="outerHTML" hx-disabled-elt="find button">
+			<form method="post" hx-post="/settings/email" hx-target="#email-alerts" hx-swap="outerHTML" hx-disabled-elt="find button">
 				<input type="hidden" name="enabled" th:value="${!emailEnabled}">
 				<button type="submit" th:class="${emailEnabled ? 'danger' : 'primary'}"
 					th:text="${emailEnabled ? 'Turn off' : 'Turn on'}">Turn on</button>
@@ -68,7 +68,7 @@
 			<p class="alert" role="alert" th:unless="${testResult.delivered()}"
 				th:text="|Test event not delivered. ${testResult.error()}.|">Not delivered</p>
 		</th:block>
-		<form class="row" hx-post="/settings/webhook" hx-target="#webhook" hx-swap="outerHTML"
+		<form method="post" class="row" hx-post="/settings/webhook" hx-target="#webhook" hx-swap="outerHTML"
 				hx-disabled-elt="find button">
 			<label class="grow">Address
 				<input name="url" type="url" required maxlength="2048" placeholder="https://example.com/hooks/nightjar"

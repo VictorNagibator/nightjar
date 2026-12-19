@@ -13,7 +13,7 @@
 		<p>You are signed out everywhere else. API tokens still work: revoke any that you do not know.</p>
 	</div>
 
-	<form class="form" th:if="${codeExpected}" hx-post="/account/two-factor/confirm" hx-target="#two-factor" hx-swap="outerHTML"
+	<form method="post" class="form" th:if="${codeExpected}" hx-post="/account/two-factor/confirm" hx-target="#two-factor" hx-swap="outerHTML"
 			hx-disabled-elt="find button">
 		<p th:if="${key}">Scan this with an authenticator app, or type the key into it, then enter the code that it shows.</p>
 		<img class="qr-code" th:if="${key}" th:src="${qrCode}" alt="QR code with the key below" width="200" height="200">
@@ -24,7 +24,7 @@
 		<div><button type="submit" class="primary">Turn on</button></div>
 	</form>
 
-	<form class="form" th:unless="${twoFactorEnabled or key != null}" hx-post="/account/two-factor" hx-target="#two-factor"
+	<form method="post" class="form" th:unless="${twoFactorEnabled or key != null}" hx-post="/account/two-factor" hx-target="#two-factor"
 			hx-swap="outerHTML" hx-disabled-elt="find button">
 		<p class="muted" th:if="${codeExpected}">Lost the key? Start again with a new one.</p>
 		<p class="muted" th:unless="${codeExpected}">Signing in then takes a code from an app on your phone besides the password. API tokens go on
@@ -35,7 +35,7 @@
 		<div><button type="submit" class="primary">Set up</button></div>
 	</form>
 
-	<form class="form" th:if="${twoFactorEnabled}" hx-post="/account/two-factor/disable" hx-target="#two-factor"
+	<form method="post" class="form" th:if="${twoFactorEnabled}" hx-post="/account/two-factor/disable" hx-target="#two-factor"
 			hx-swap="outerHTML" hx-disabled-elt="find button">
 		<p class="muted"><span th:text="|Recovery codes left: ${recoveryCodesLeft}.|">Recovery codes left: 10.</span>
 			For new ones, turn it off and set it up again.</p>

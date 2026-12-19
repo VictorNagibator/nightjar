@@ -18,7 +18,7 @@
 		<p class="muted">Shown within a minute on the status pages with this monitor, while the incident lasts and for a
 			week after. An incident without updates does not appear there.</p>
 		<p class="alert" role="alert" th:if="${alert}" th:text="${alert}">Update: required</p>
-		<form class="form" hx-target="#incident-notes" hx-swap="outerHTML" hx-disabled-elt="find button"
+		<form method="post" class="form" hx-target="#incident-notes" hx-swap="outerHTML" hx-disabled-elt="find button"
 				th:attr="hx-post=${base}">
 			<label>Update
 				<textarea name="text" required rows="3" maxlength="1000" th:text="${draft}"

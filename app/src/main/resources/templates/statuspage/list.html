@@ -14,7 +14,7 @@
 
 	<section class="card">
 		<h2>New status page</h2>
-		<form th:fragment="create-form" class="form" hx-post="/status-pages" hx-swap="outerHTML"
+		<form th:fragment="create-form" method="post" class="form" hx-post="/status-pages" hx-swap="outerHTML"
 				hx-disabled-elt="find button[type=submit]"
 				th:with="titleError=${errors != null ? errors['title'] : null},
 					slugError=${errors != null ? errors['slug'] : null}">

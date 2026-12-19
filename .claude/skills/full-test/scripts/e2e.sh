@@ -49,7 +49,10 @@ case ${1:-} in
 		PLAYWRIGHT_HOME=$cache/$version exec node "$here/walk.mjs" "$@"
 		;;
 	logs)
-		compose logs --no-color app checker | grep -E ' (WARN|ERROR) |Exception' || echo "No warnings or errors."
+		# Read first: a stand that is down must not look like one with clean logs.
+		output=$(compose logs --no-color app checker)
+		[[ -n $output ]] || { echo "No logs at all: is the stand up?" >&2; exit 1; }
+		grep -E ' (WARN|ERROR) |Exception' <<< "$output" || echo "No warnings or errors."
 		;;
 	compose)
 		shift

@@ -181,7 +181,7 @@ await breakSite(true);
 await stage('visitor', [], async () => {
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/login$/);
-	await page.getByLabel('Email').fill('nobody@example.com');
+	await page.getByLabel('Email').fill(`nobody-${run}@example.com`);
 	await page.getByLabel('Password').fill('not the password');
 	await button('Sign in').click();
 	// Also proves that htmx sent the CSRF header: without it the answer is a 403.

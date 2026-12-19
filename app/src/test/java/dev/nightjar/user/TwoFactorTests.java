@@ -25,6 +25,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,6 +47,9 @@ class TwoFactorTests {
 
 	@Autowired
 	TwoFactor twoFactor;
+
+	@Autowired
+	LoginThrottle throttle;
 
 	@Autowired
 	PasswordEncoder passwordEncoder;
@@ -113,6 +117,29 @@ class TwoFactorTests {
 		}
 
 		login(PASSWORD, code(0)).andExpect(status().isTooManyRequests());
+	}
+
+	/** Whoever holds the mailbox can reset the password again and again. */
+	@Test
+	void limitsGuessesAtTheCodeAcrossPasswordResets() throws Exception {
+		for (int i = 0; i < 5; i++) {
+			login(PASSWORD, "not it").andExpect(status().isUnauthorized());
+		}
+		// What a password reset does.
+		throttle.forgetEmail(EMAIL);
+
+		login(PASSWORD, code(0)).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+	}
+
+	@Test
+	void aRightCodeForgetsTheWrongOnes() throws Exception {
+		for (int i = 0; i < 4; i++) {
+			login(PASSWORD, "not it").andExpect(status().isUnauthorized());
+		}
+		login(PASSWORD, code(0)).andExpect(status().isNoContent());
+
+		login(PASSWORD, "not it").andExpect(status().isUnauthorized());
+		login(PASSWORD, code(1)).andExpect(status().isNoContent());
 	}
 
 	@Test

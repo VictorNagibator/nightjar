@@ -15,9 +15,12 @@ final class TwoFactorAuthenticationProvider extends DaoAuthenticationProvider {
 
 	private final TwoFactor twoFactor;
 
-	TwoFactorAuthenticationProvider(UserAccounts accounts, TwoFactor twoFactor) {
+	private final LoginThrottle throttle;
+
+	TwoFactorAuthenticationProvider(UserAccounts accounts, TwoFactor twoFactor, LoginThrottle throttle) {
 		super(accounts);
 		this.twoFactor = twoFactor;
+		this.throttle = throttle;
 	}
 
 	@Override
@@ -36,9 +39,13 @@ final class TwoFactorAuthenticationProvider extends DaoAuthenticationProvider {
 		if (code == null || code.isBlank()) {
 			throw TwoFactorException.missing();
 		}
+		throttle.acquireCode(userId).ifPresent((blockedUntil) -> {
+			throw new TooManyCodesException(blockedUntil);
+		});
 		if (!twoFactor.accept(userId, code)) {
 			throw TwoFactorException.wrong();
 		}
+		throttle.forgetCodes(userId);
 	}
 
 	/** What the login form posted besides the email and password. */

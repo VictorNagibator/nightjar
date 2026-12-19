@@ -42,7 +42,9 @@ authenticator app (TOTP, RFC 6238: six digits, every 30 seconds) besides the pas
 - The code goes in the same request as the email and password, so that nobody is ever
   half signed in. The server asks for it only after the password matched.
 - A code works once, and one step early or late, for clocks that are off. A wrong one
-  counts as a failed login, with the same [limits](#limits).
+  counts as a failed login, with the same [limits](#limits). Wrong codes are also counted
+  per account, 5 in 15 minutes, and resetting the password does not lift that limit:
+  otherwise whoever holds the mailbox could go on guessing.
 - Turning it on gives ten recovery codes of 80 random bits, each good for one sign-in
   without the app. Only their hashes are stored.
 - Turning it on or off takes the password: with a stolen session alone, someone could

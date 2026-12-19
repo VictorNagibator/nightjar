@@ -155,6 +155,10 @@ class SecurityConfiguration {
 					problems.askForCode(request, response, codeNeeded.getMessage());
 					return;
 				}
+				if (ex instanceof TooManyCodesException tooMany) {
+					problems.send(request, response, throttle.refusal(tooMany.blockedUntil()));
+					return;
+				}
 				// Already counted as a failure before the password was checked.
 				problems.send(request, response, HttpStatus.UNAUTHORIZED, "Invalid email or password");
 			}));
@@ -204,8 +208,8 @@ class SecurityConfiguration {
 	 */
 	@Bean
 	AuthenticationProvider authenticationProvider(UserAccounts accounts, PasswordEncoder passwordEncoder,
-			TwoFactor twoFactor) {
-		var provider = new TwoFactorAuthenticationProvider(accounts, twoFactor);
+			TwoFactor twoFactor, LoginThrottle throttle) {
+		var provider = new TwoFactorAuthenticationProvider(accounts, twoFactor, throttle);
 		provider.setPasswordEncoder(passwordEncoder);
 		provider.setPreAuthenticationChecks((user) -> {
 		});

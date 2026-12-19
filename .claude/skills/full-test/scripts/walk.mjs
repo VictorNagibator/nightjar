@@ -41,6 +41,8 @@ const stages = [];
 // Problems nobody asserted: script errors, CSP violations, answers with 5xx.
 const pageProblems = [];
 let current = 'before the first stage';
+// The page that the current stage opened beside the owner's, if any.
+let opened;
 
 const browser = await chromium.launch({ headless: !args.headed });
 
@@ -49,6 +51,7 @@ async function open(options = {}) {
 	const context = await browser.newContext({ baseURL: base, timezoneId: 'Asia/Novosibirsk',
 		viewport: { width: 1280, height: 900 }, ...options });
 	const page = await context.newPage();
+	opened = page;
 	const problem = (text) => pageProblems.push({ stage: current, url: page.url(), text });
 	page.on('pageerror', (error) => problem(`script error: ${error.message}`));
 	page.on('console', (message) => {
@@ -80,16 +83,17 @@ async function stage(name, needs, steps) {
 	current = name;
 	const started = Date.now();
 	const entry = { name, result: 'passed', screenshot: `${number}-${name.replace(/\W+/g, '-')}.png` };
-	// Some stages look at other pages (a visitor, a phone); they return the one to shoot.
-	let shown = page;
+	// Some stages look at another page (a visitor, a phone): that is the one to shoot, also on failure.
+	opened = undefined;
 	try {
-		shown = await steps() ?? page;
+		await steps();
 	}
 	catch (error) {
 		entry.result = 'failed';
 		// Playwright colours its messages.
 		entry.detail = error.message.replace(/\x1b\[\d+m/g, '').trim();
 	}
+	const shown = opened ?? page;
 	await shown.screenshot({ path: join(out, entry.screenshot), fullPage: true }).catch(() => {});
 	if (shown !== page) {
 		await shown.context().close();
@@ -311,7 +315,6 @@ await stage('publish a status page', ['add a monitor', 'private addresses are re
 	// Cacheable by anyone, so the page itself must not set a cookie.
 	expect(await answer.headerValue('set-cookie')).toBeNull();
 	expect(await answer.headerValue('cache-control')).toContain('public');
-	return visitor;
 });
 
 // ---------------------------------------------------------------- an outage
@@ -346,7 +349,6 @@ await stage('visitors see the outage', ['the site goes down', 'publish a status 
 		const shop = visitor.locator('.service').filter({ has: visitor.getByRole('heading', { name: /shop/i }) });
 		return (await shop.locator('.status').textContent()).trim() === 'Down';
 	});
-	return visitor;
 });
 
 await stage('visitors read the update', ['write an update on the incident', 'publish a status page'], async () => {
@@ -357,7 +359,6 @@ await stage('visitors read the update', ['write an update on the incident', 'pub
 	});
 	// The cause is for the owner only.
 	await expect(visitor.locator('#board')).not.toContainText('503');
-	return visitor;
 });
 
 await stage('the site recovers', ['the site goes down'], async () => {
@@ -409,7 +410,6 @@ await stage('fits a phone', ['sign in'], async () => {
 		}
 	}
 	expect(tooWide).toEqual([]);
-	return phone;
 });
 
 // ---------------------------------------------------------------- the account again
@@ -442,7 +442,6 @@ await stage('API documentation', [], async () => {
 	await visitor.goto('/swagger-ui.html');
 	await expect(visitor.getByRole('heading', { name: 'Nightjar API' })).toBeVisible();
 	await expect(visitor.getByText('/api/v1/monitors').first()).toBeVisible();
-	return visitor;
 });
 
 await stage('reset the password', ['sign in'], async () => {
@@ -464,7 +463,6 @@ await stage('reset the password', ['sign in'], async () => {
 	user.password = 'another long passphrase';
 	await signIn(page);
 	await page.waitForURL(`${base}/`);
-	return other;
 });
 
 await stage('delete and sign out', ['add a monitor', 'publish a status page'], async () => {

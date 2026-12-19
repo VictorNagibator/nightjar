@@ -50,8 +50,8 @@ class TwoFactorTests {
 	@Autowired
 	PasswordEncoder passwordEncoder;
 
-	/** Taken once: the codes must not change should a test run into the next step. */
-	private final long now = Totp.step(Instant.now());
+	/** Taken once per test: the codes must not change should it run into the next step. */
+	private long now;
 
 	private long user;
 
@@ -67,6 +67,8 @@ class TwoFactorTests {
 			.query(Long.class)
 			.single();
 		secret = twoFactor.begin(user).orElseThrow();
+		// Only now: starting the application and hashing the password may take steps.
+		now = Totp.step(Instant.now());
 		recoveryCodes = twoFactor.confirm(user, code(-1)).orElseThrow();
 	}
 
@@ -156,7 +158,7 @@ class TwoFactorTests {
 		assertThat(twoFactor.enabled(user)).isFalse();
 	}
 
-	/** @param offset in steps from the start of the test; one either way is accepted */
+	/** @param offset in steps from when it was turned on; one either way is accepted */
 	private String code(int offset) {
 		return Totp.code(secret, now + offset);
 	}

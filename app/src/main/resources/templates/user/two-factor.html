@@ -10,6 +10,7 @@
 		<p>It is on. Keep these recovery codes somewhere safe: each signs you in once, should you lose your phone.
 			They are not shown again.</p>
 		<ul class="codes"><li th:each="code : ${recoveryCodes}"><code th:text="${code}">abcd-efgh-ijkl-mnop</code></li></ul>
+		<p>You are signed out everywhere else. API tokens still work: revoke any that you do not know.</p>
 	</div>
 
 	<form class="form" th:if="${codeExpected}" hx-post="/account/two-factor/confirm" hx-target="#two-factor" hx-swap="outerHTML"

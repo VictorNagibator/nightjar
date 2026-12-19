@@ -47,6 +47,8 @@ authenticator app (TOTP, RFC 6238: six digits, every 30 seconds) besides the pas
   otherwise whoever holds the mailbox could go on guessing.
 - Turning it on gives ten recovery codes of 80 random bits, each good for one sign-in
   without the app. Only their hashes are stored.
+- Turning it on ends the user's other sessions, since someone who stole the password may
+  be signed in already. API tokens stay, and the page says to check them.
 - Turning it on or off takes the password: with a stolen session alone, someone could
   otherwise lock the owner out. For the same reason the key is shown only right after the
   password, not again after a wrong code, and wrong codes in a setup count towards the

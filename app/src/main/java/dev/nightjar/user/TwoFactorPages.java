@@ -7,6 +7,7 @@ import java.util.Optional;
 import dev.nightjar.web.PageController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -52,7 +53,7 @@ class TwoFactorPages {
 	/** Turns it on and shows the recovery codes, once. */
 	@PostMapping(BASE + "/confirm")
 	String confirm(@AuthenticationPrincipal UserPrincipal user, @RequestParam(defaultValue = "") String code,
-			HttpServletResponse response, Model model) {
+			HttpSession session, HttpServletResponse response, Model model) {
 		// Without a setup there is nothing to guess, and counting would only lock the user out.
 		if (!twoFactor.pending(user.id())) {
 			if (!twoFactor.enabled(user.id())) {
@@ -66,7 +67,7 @@ class TwoFactorPages {
 			addError(throttle.refusal(blockedUntil.get()), response, model);
 			return section(user, model);
 		}
-		Optional<List<String>> recoveryCodes = twoFactor.confirm(user.id(), code);
+		Optional<List<String>> recoveryCodes = twoFactor.confirm(user.id(), code, session.getId());
 		if (recoveryCodes.isPresent()) {
 			throttle.forgetCodes(user.id());
 			model.addAttribute("recoveryCodes", recoveryCodes.get());

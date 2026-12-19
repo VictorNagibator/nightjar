@@ -74,7 +74,7 @@ class TwoFactorTests {
 		secret = twoFactor.begin(user).orElseThrow();
 		// Only now: starting the application and hashing the password may take steps.
 		now = Totp.step(Instant.now());
-		recoveryCodes = twoFactor.confirm(user, code(-1)).orElseThrow();
+		recoveryCodes = twoFactor.confirm(user, code(-1), "none").orElseThrow();
 	}
 
 	@Test
@@ -155,14 +155,14 @@ class TwoFactorTests {
 		twoFactor.disable(user);
 		assertThat(twoFactor.begin(user)).isPresent();
 
-		assertThat(twoFactor.confirm(user, "000000x")).isEmpty();
+		assertThat(twoFactor.confirm(user, "000000x", "none")).isEmpty();
 		login(PASSWORD, null).andExpect(status().isNoContent());
 	}
 
 	@Test
 	void doesNotReplaceTheSecretOnceItIsOn() {
 		assertThat(twoFactor.begin(user)).isEmpty();
-		assertThat(twoFactor.confirm(user, code(0))).isEmpty();
+		assertThat(twoFactor.confirm(user, code(0), "none")).isEmpty();
 	}
 
 	@Test

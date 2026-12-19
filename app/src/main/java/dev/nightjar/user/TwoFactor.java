@@ -38,9 +38,12 @@ class TwoFactor {
 
 	private final Clock clock;
 
-	TwoFactor(JdbcClient jdbc, Clock clock) {
+	private final UserAccounts accounts;
+
+	TwoFactor(JdbcClient jdbc, Clock clock, UserAccounts accounts) {
 		this.jdbc = jdbc;
 		this.clock = clock;
+		this.accounts = accounts;
 	}
 
 	boolean enabled(long userId) {
@@ -85,12 +88,14 @@ class TwoFactor {
 	}
 
 	/**
-	 * Turns the second factor on if the code shows that the app has the secret.
+	 * Turns the second factor on if the code shows that the app has the secret, and ends the
+	 * user's other sessions: whoever stole the password may be signed in without a code.
+	 * @param sessionId the session that stays
 	 * @return the recovery codes, the only time they are seen, or empty if the code is wrong
 	 * or the setup expired
 	 */
 	@Transactional
-	Optional<List<String>> confirm(long userId, String code) {
+	Optional<List<String>> confirm(long userId, String code, String sessionId) {
 		if (!pending(userId) || !acceptAppCode(userId, normalize(code))) {
 			return Optional.empty();
 		}
@@ -100,6 +105,7 @@ class TwoFactor {
 		if (enabled == 0) {
 			return Optional.empty();
 		}
+		accounts.endOtherSessions(userId, sessionId);
 		List<String> codes = new ArrayList<>();
 		for (int i = 0; i < RECOVERY_CODES; i++) {
 			byte[] random = new byte[10];

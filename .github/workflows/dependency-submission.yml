@@ -1,0 +1,33 @@
+name: Dependency submission
+
+# GitHub reads only the pom.xml files, where most versions are missing (Spring Boot
+# manages them) and so are transitive dependencies. This sends it the resolved tree,
+# for Dependabot alerts to have versions to compare with known vulnerabilities.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submit:
+    name: Submit Maven dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The API that takes the tree requires write access to contents.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1

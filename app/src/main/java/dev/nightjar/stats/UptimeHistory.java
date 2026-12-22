@@ -5,13 +5,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
 /** Uptime by day, for pages that show a monitor without its owner's other statistics. */
 @Component
 public class UptimeHistory {
+
+	/** Monitors read at once: each has thousands of hours, held in memory until summed up. */
+	private static final int BATCH = 50;
 
 	private final HourlyStats stats;
 
@@ -23,13 +29,24 @@ public class UptimeHistory {
 	}
 
 	/**
-	 * The monitor's uptime over the last {@code days} days in the given zone, today
+	 * The uptime of each monitor over the last {@code days} days in the given zone, today
 	 * included, and over the whole of them. The caller decides who may see it.
 	 */
-	public History lastDays(long monitorId, int days, ZoneId zone) {
+	public Map<Long, History> lastDays(Collection<Long> monitorIds, int days, ZoneId zone) {
 		Instant now = clock.instant();
 		List<Instant> bounds = LocalDays.bounds(now, zone, days);
-		List<List<HourlyStat>> grouped = LocalDays.group(stats.find(monitorId, bounds.getFirst(), now), bounds);
+		Map<Long, History> histories = new HashMap<>();
+		List<Long> ids = List.copyOf(monitorIds);
+		for (int i = 0; i < ids.size(); i += BATCH) {
+			stats.find(ids.subList(i, Math.min(i + BATCH, ids.size())), bounds.getFirst(), now)
+				.forEach((id, hours) -> histories.put(id, history(hours, bounds)));
+		}
+		return histories;
+	}
+
+	private static History history(List<HourlyStat> hours, List<Instant> bounds) {
+		List<List<HourlyStat>> grouped = LocalDays.group(hours, bounds);
+		int days = grouped.size();
 		List<Day> result = new ArrayList<>(days);
 		long observed = 0;
 		long down = 0;

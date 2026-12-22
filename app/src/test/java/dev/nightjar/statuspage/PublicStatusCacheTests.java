@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import dev.nightjar.incident.IncidentNotes;
 import dev.nightjar.monitor.Monitors;
+import dev.nightjar.stats.UptimeHistory;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,8 +28,8 @@ class PublicStatusCacheTests {
 
 	private final CountingPages pages = new CountingPages();
 
-	private final PublicStatusCache cache = new PublicStatusCache(pages, mock(Monitors.class), null,
-			mock(IncidentNotes.class),
+	private final PublicStatusCache cache = new PublicStatusCache(pages, mock(Monitors.class),
+			mock(UptimeHistory.class), mock(IncidentNotes.class),
 			(userId) -> ZoneOffset.UTC, new StatusPageProperties(10, Duration.ofSeconds(60), 120),
 			Clock.fixed(Instant.parse("2026-12-08T12:00:00Z"), ZoneOffset.UTC));
 

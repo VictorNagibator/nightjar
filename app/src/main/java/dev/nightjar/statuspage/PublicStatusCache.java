@@ -24,11 +24,11 @@ import dev.nightjar.user.UserTimeZones;
 import org.springframework.stereotype.Component;
 
 /**
- * Public pages as recently computed, by address. A page costs a statistics query per
- * monitor, and anyone may ask for it, so each instance computes it at most once per
- * cache period, however many ask at once. Unknown addresses are remembered too, apart
- * from pages, so that probing them cannot push pages out. Changes by the owner show at
- * once on the instance that made them and within the period elsewhere.
+ * Public pages as recently computed, by address. A page costs months of statistics for
+ * every monitor on it, and anyone may ask for it, so each instance computes it at most
+ * once per cache period, however many ask at once. Unknown addresses are remembered too,
+ * apart from pages, so that probing them cannot push pages out. Changes by the owner
+ * show at once on the instance that made them and within the period elsewhere.
  */
 @Component
 class PublicStatusCache {
@@ -171,10 +171,11 @@ class PublicStatusCache {
 				.collect(Collectors.groupingBy(IncidentNotes.Published::monitorId));
 			// The owner's days, the same for every visitor, so that the page can be cached.
 			ZoneId zone = timeZones.of(page.userId());
+			Map<Long, UptimeHistory.History> histories = uptime.lastDays(shown.keySet(), DAYS, zone);
 			List<PublicStatus.Service> services = entries.stream()
 				.filter((entry) -> shown.containsKey(entry.monitorId()))
 				.map((entry) -> PublicStatus.Service.of(shown.get(entry.monitorId()), entry.showUrl(),
-						uptime.lastDays(entry.monitorId(), DAYS, zone),
+						histories.get(entry.monitorId()),
 						published.getOrDefault(entry.monitorId(), List.of())))
 				.toList();
 			return PublicStatus.of(page.title(), clock.instant(), zone.getId(), DAYS, services);

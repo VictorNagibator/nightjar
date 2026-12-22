@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -137,6 +138,19 @@ public class Monitors {
 	public void requireOwned(long userId, long monitorId) {
 		if (!repository.existsByIdAndUserId(monitorId, userId)) {
 			throw new MonitorNotFoundException(monitorId);
+		}
+	}
+
+	/** Responds with 404 unless all of the monitors exist and belong to the user. */
+	@Transactional(readOnly = true)
+	public void requireOwned(long userId, Collection<Long> monitorIds) {
+		Set<Long> missing = new TreeSet<>(monitorIds);
+		if (missing.isEmpty()) {
+			return;
+		}
+		repository.findByUserIdAndIdIn(userId, monitorIds).forEach((monitor) -> missing.remove(monitor.getId()));
+		if (!missing.isEmpty()) {
+			throw new MonitorNotFoundException(missing.iterator().next());
 		}
 	}
 

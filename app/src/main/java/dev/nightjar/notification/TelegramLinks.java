@@ -1,14 +1,11 @@
 package dev.nightjar.notification;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Optional;
+
+import dev.nightjar.common.Secrets;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -23,8 +20,6 @@ class TelegramLinks {
 
 	private static final Duration TOKEN_LIFETIME = Duration.ofMinutes(15);
 
-	private final SecureRandom random = new SecureRandom();
-
 	private final JdbcClient jdbc;
 
 	private final Clock clock;
@@ -37,16 +32,14 @@ class TelegramLinks {
 	/** Replaces any earlier token of the user. */
 	@Transactional
 	public LinkToken createToken(long userId) {
-		byte[] bytes = new byte[32];
-		random.nextBytes(bytes);
 		// Telegram allows up to 64 of exactly these characters in a start parameter.
-		String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+		String token = Secrets.generate();
 		Instant expiresAt = clock.instant().plus(TOKEN_LIFETIME);
 		jdbc.sql("""
 				INSERT INTO telegram_link_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)
 				ON CONFLICT (user_id) DO UPDATE
 				SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
-				""").params(userId, hash(token), utc(expiresAt)).update();
+				""").params(userId, Secrets.hash(token), utc(expiresAt)).update();
 		return new LinkToken(token, expiresAt);
 	}
 
@@ -56,7 +49,7 @@ class TelegramLinks {
 		Instant now = clock.instant();
 		Optional<Long> userId = jdbc
 			.sql("DELETE FROM telegram_link_tokens WHERE token_hash = ? AND expires_at > ? RETURNING user_id")
-			.params(hash(token), utc(now))
+			.params(Secrets.hash(token), utc(now))
 			.query(Long.class)
 			.optional();
 		userId.ifPresent(id -> jdbc.sql("""
@@ -87,15 +80,6 @@ class TelegramLinks {
 	@Transactional
 	public void unlinkChat(long chatId) {
 		jdbc.sql("DELETE FROM telegram_links WHERE chat_id = ?").param(chatId).update();
-	}
-
-	private static byte[] hash(String token) {
-		try {
-			return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException(ex);
-		}
 	}
 
 	record LinkToken(String value, Instant expiresAt) {

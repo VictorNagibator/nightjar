@@ -1,8 +1,5 @@
 package dev.nightjar.user;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,6 +8,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import dev.nightjar.common.Secrets;
 import dev.nightjar.web.ClientNetwork;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -158,25 +156,16 @@ class LoginThrottle {
 	}
 
 	private Key addressKey(HttpServletRequest request) {
-		return new Key(hash("address:" + ClientNetwork.of(request)), properties.maxFailuresPerAddress());
+		return new Key(Secrets.hash("address:" + ClientNetwork.of(request)), properties.maxFailuresPerAddress());
 	}
 
 	private Key emailKey(String email) {
 		String normalized = (email != null) ? email.strip().toLowerCase(Locale.ROOT) : "";
-		return new Key(hash("email:" + normalized), properties.maxFailuresPerEmail());
+		return new Key(Secrets.hash("email:" + normalized), properties.maxFailuresPerEmail());
 	}
 
 	private Key codeKey(long userId) {
-		return new Key(hash("code:" + userId), properties.maxFailuresPerEmail());
-	}
-
-	private static byte[] hash(String key) {
-		try {
-			return MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 is always available", ex);
-		}
+		return new Key(Secrets.hash("code:" + userId), properties.maxFailuresPerEmail());
 	}
 
 	private record Key(byte[] hash, int limit) {

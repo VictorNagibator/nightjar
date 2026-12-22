@@ -3,17 +3,17 @@ package dev.nightjar.notification;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+
+import dev.nightjar.common.Secrets;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -27,8 +27,6 @@ class Webhooks {
 
 	/** Marks a Nightjar webhook secret, so that it can be recognised wherever it leaks. */
 	static final String SECRET_PREFIX = "njwh_";
-
-	private final SecureRandom random = new SecureRandom();
 
 	private final JdbcClient jdbc;
 
@@ -97,10 +95,8 @@ class Webhooks {
 		}
 	}
 
-	private String newSecret() {
-		byte[] bytes = new byte[32];
-		random.nextBytes(bytes);
-		return SECRET_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+	private static String newSecret() {
+		return SECRET_PREFIX + Secrets.generate();
 	}
 
 	private static Webhook webhook(ResultSet rs, int row) throws SQLException {

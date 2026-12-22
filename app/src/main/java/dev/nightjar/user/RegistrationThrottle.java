@@ -1,14 +1,12 @@
 package dev.nightjar.user;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import dev.nightjar.common.Secrets;
 import dev.nightjar.web.ClientNetwork;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -89,7 +87,7 @@ class RegistrationThrottle {
 				                        THEN registration_attempts.window_start ELSE :now END
 				RETURNING attempts, window_start
 				""")
-			.param("key", hash(scope + ClientNetwork.of(request)))
+			.param("key", Secrets.hash(scope + ClientNetwork.of(request)))
 			.param("now", utc(now))
 			.param("expired", utc(now.minus(properties.window())))
 			.query((rs, row) -> new Window(rs.getInt("attempts"),
@@ -106,15 +104,6 @@ class RegistrationThrottle {
 		jdbc.sql("DELETE FROM registration_attempts WHERE window_start <= :expired")
 			.param("expired", utc(clock.instant().minus(properties.window())))
 			.update();
-	}
-
-	private static byte[] hash(String key) {
-		try {
-			return MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 is always available", ex);
-		}
 	}
 
 	private record Window(int attempts, Instant start) {

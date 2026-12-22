@@ -100,6 +100,19 @@ class CheckerIntegrationTests {
 		assertThat(monitors.claimDue(10)).isEmpty();
 	}
 
+	/** The result may never come: the instance died, or our network was down. */
+	@Test
+	void claimsAMonitorWithALongIntervalForMinutesOnly() {
+		long id = insertMonitor("https://example.com", "now() - interval '1 second'");
+		jdbc.sql("UPDATE monitors SET interval_sec = 86400 WHERE id = ?").param(id).update();
+
+		CheckTarget target = monitors.claimDue(1).getFirst();
+		assertThat(nextCheckWithin(id, "6 minutes")).isTrue();
+
+		history.record(target, CheckResult.response(Instant.now(), 200, 10, true, null));
+		assertThat(nextCheckWithin(id, "23 hours")).isFalse();
+	}
+
 	@Test
 	void pollChecksDueMonitorAndStoresResult() throws Exception {
 		HttpServer server = startServer();
@@ -264,6 +277,13 @@ class CheckerIntegrationTests {
 					+ ") RETURNING id")
 			.params(currentUser.id(), url)
 			.query(Long.class)
+			.single();
+	}
+
+	private boolean nextCheckWithin(long id, String interval) {
+		return jdbc.sql("SELECT next_check_at < now() + ?::interval FROM monitors WHERE id = ?")
+			.params(interval, id)
+			.query(Boolean.class)
 			.single();
 	}
 

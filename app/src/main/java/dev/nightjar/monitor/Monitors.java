@@ -45,12 +45,14 @@ public class Monitors {
 
 	/**
 	 * Takes up to {@code limit} due monitors and schedules their next check. SKIP LOCKED
-	 * lets several instances claim at once without taking the same monitor. If an
-	 * instance dies after claiming, only that one check is lost. Monitors under
-	 * maintenance stay due until it ends, and none is left unchecked for long after it.
+	 * lets several instances claim at once without taking the same monitor. If no result
+	 * follows, such as when the instance dies, the monitor is due again after its interval
+	 * or {@link Monitor#RETRY_DELAY}, whichever is shorter. Monitors under maintenance stay
+	 * due until it ends, and none is left unchecked for long after it.
 	 */
 	@Transactional
 	public List<CheckTarget> claimDue(int limit) {
+		Instant now = clock.instant();
 		// MATERIALIZED: the planner must not run the locking subquery more than once.
 		return jdbc.sql("""
 				WITH due AS MATERIALIZED (
@@ -64,7 +66,7 @@ public class Monitors {
 				    FOR UPDATE SKIP LOCKED
 				)
 				UPDATE monitors m
-				SET next_check_at = LEAST(:now + m.interval_sec * interval '1 second', (
+				SET next_check_at = LEAST(:now + m.interval_sec * interval '1 second', :retryAt, (
 				    SELECT min(w.ends_at) FROM maintenance_window_monitors wm
 				    JOIN maintenance_windows w ON w.id = wm.window_id
 				    WHERE wm.monitor_id = m.id AND w.ends_at > :now))
@@ -73,7 +75,8 @@ public class Monitors {
 				RETURNING m.id AS monitor_id, m.url, m.method, m.timeout_ms, m.expected_status, m.expected_text,
 				    m.forbidden_text
 				""")
-			.param("now", OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
+			.param("now", OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+			.param("retryAt", OffsetDateTime.ofInstant(now.plus(Monitor.RETRY_DELAY), ZoneOffset.UTC))
 			.param("limit", limit)
 			.query(CheckTarget.class)
 			.list();
@@ -110,6 +113,7 @@ public class Monitors {
 		}
 		around.lastEnd().ifPresent(monitor::forgetFailuresBefore);
 		monitor.recordCheck(outcome, clock.instant()).forEach(events::publishEvent);
+		around.nextEnd().ifPresent(monitor::checkBy);
 		return Optional.of(monitor.getNextCheckAt());
 	}
 

@@ -1,6 +1,6 @@
 # 4. Kafka is an optional transport
 
-- Status: accepted
+- Status: accepted; lost checks are retried sooner since [0006](0006-retry-lost-checks-within-minutes.md)
 - Date: 2026-12-05
 
 ## Context

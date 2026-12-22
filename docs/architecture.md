@@ -68,6 +68,9 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
   case-sensitively. The status is checked first; a body without the expected text
   fails the check with `TEXT_MISSING`, one with the forbidden text with `TEXT_FOUND`.
   Only GET monitors can check texts, as a HEAD response has no body.
+- An address may hold characters outside ASCII, such as `https://пример.рф/цены`. It is
+  kept and shown as typed, and requested as a browser does: the host as Punycode, the
+  rest percent-encoded.
 - Redirects are followed unless the expected status is itself 3xx.
 - Each TLS handshake records the server's certificate, and the result carries the one
   that expires first, with its host: across redirects, the check fails as soon as any

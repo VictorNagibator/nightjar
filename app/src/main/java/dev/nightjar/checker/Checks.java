@@ -5,6 +5,7 @@ import java.time.Instant;
 import dev.nightjar.engine.CheckRequest;
 import dev.nightjar.monitor.CheckMethod;
 import dev.nightjar.monitor.CheckTarget;
+import dev.nightjar.web.AsciiUrl;
 
 /** Translates between monitors and the check engine. */
 final class Checks {
@@ -13,7 +14,7 @@ final class Checks {
 	}
 
 	static CheckRequest request(CheckTarget target, Instant deadline) {
-		return new CheckRequest(target.monitorId(), target.url(), target.method().name(), target.timeoutMs(),
+		return new CheckRequest(target.monitorId(), AsciiUrl.of(target.url()), target.method().name(), target.timeoutMs(),
 				target.expectedStatus(), target.expectedText(), target.forbiddenText(), deadline);
 	}
 

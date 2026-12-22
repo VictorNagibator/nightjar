@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import dev.nightjar.engine.GuardedHttpClient;
+import dev.nightjar.web.AsciiUrl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -72,7 +73,7 @@ class WebhookSender implements AlertSender {
 				"X-Nightjar-Timestamp", String.valueOf(timestamp), "X-Nightjar-Signature",
 				Webhooks.signature(webhook.secret(), timestamp, body));
 		try {
-			int status = http.postJson(URI.create(webhook.url()), headers, body, TIMEOUT);
+			int status = http.postJson(URI.create(AsciiUrl.of(webhook.url())), headers, body, TIMEOUT);
 			if (status / 100 == 2) {
 				return new Result(true, status, null, false);
 			}

@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * after the individual results are gone; the hours since are computed on the fly.
  * <p>
  * This module reads the tables of the monitor, checker and incident modules directly: it
- * is a read model over their data and changes nothing there but the removal of old results.
+ * is a read model over their data and changes nothing there but the removal of old rows.
  */
 @Component
 class HourlyStats {
@@ -145,8 +145,8 @@ class HourlyStats {
 	}
 
 	/**
-	 * Deletes old statistics, and check results past their retention once the hours that
-	 * they cover are aggregated.
+	 * Deletes old statistics with the incidents of their time, and check results past their
+	 * retention once the hours that they cover are aggregated.
 	 */
 	@Transactional
 	public void prune(Instant now) {
@@ -158,6 +158,9 @@ class HourlyStats {
 			.param("retained", utc(now.minus(properties.checkRetention())))
 			.update();
 		jdbc.sql("DELETE FROM monitor_hourly_stats WHERE hour < ?")
+			.param(utc(now.minus(properties.hourlyRetention())))
+			.update();
+		jdbc.sql("DELETE FROM incidents WHERE resolved_at < ?")
 			.param(utc(now.minus(properties.hourlyRetention())))
 			.update();
 	}

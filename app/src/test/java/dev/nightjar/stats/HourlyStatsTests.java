@@ -152,6 +152,18 @@ class HourlyStatsTests {
 	}
 
 	@Test
+	void prunesIncidentsLongOver() {
+		incident(30, 40);
+		incident(80, null);
+
+		stats.prune(START.plus(Duration.ofDays(399)));
+		assertThat(incidents()).isEqualTo(2);
+
+		stats.prune(START.plus(Duration.ofDays(401)));
+		assertThat(incidents()).isEqualTo(1);
+	}
+
+	@Test
 	void reportsUptimeOfRecentPeriods() throws Exception {
 		Instant now = Instant.now();
 		insertCheck(now.minus(Duration.ofMinutes(30)), now.plus(Duration.ofMinutes(1)), true);
@@ -202,6 +214,10 @@ class HourlyStatsTests {
 				VALUES (?, ?, ?, ?, ?, ?)""")
 			.params(monitor, utc(at), utc(coversUntil), success, success ? 200 : null, success ? 100 : null)
 			.update();
+	}
+
+	private int incidents() {
+		return jdbc.sql("SELECT count(*) FROM incidents WHERE monitor_id = ?").param(monitor).query(Integer.class).single();
 	}
 
 	private void incident(int startMinute, Integer endMinute) {

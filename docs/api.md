@@ -1,7 +1,7 @@
 # REST API
 
-Everything the pages do is also available as JSON under `/api/v1`. The API uses the
-same session cookie and CSRF token as the browser; see [Security](security.md#authentication).
+Everything the pages do, except setting up two-factor authentication, is also available
+as JSON under `/api/v1`. The API uses the same session cookie and CSRF token as the browser; see [Security](security.md#authentication).
 Scripts can use an [API token](#api-tokens) instead.
 
 The running application describes the API in OpenAPI 3.1 at `/v3/api-docs` and shows

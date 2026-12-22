@@ -57,8 +57,8 @@ period and the monitors it concerns.
   final. Instances take turns, and after a stop they catch up a day at a time. Hours
   since are computed from the check results on request.
 - Check results are kept for 30 days, hourly statistics for 400
-  (`nightjar.stats.check-retention`, `nightjar.stats.hourly-retention`). Results are
-  never deleted before the hours that they cover are aggregated.
+  (`nightjar.stats.check-retention`, `nightjar.stats.hourly-retention`), and so are
+  incidents, counted from their end, with their updates. Results are never deleted before the hours that they cover are aggregated.
 
 ## Status pages
 

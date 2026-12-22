@@ -1,25 +1,15 @@
 package dev.nightjar.user;
 
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import dev.nightjar.common.Secrets;
 import dev.nightjar.web.ClientNetwork;
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
-
-import static dev.nightjar.common.SqlTime.instant;
-import static dev.nightjar.common.SqlTime.utc;
 
 /**
  * Counts registration attempts per client address in PostgreSQL, so that every instance
@@ -29,15 +19,12 @@ import static dev.nightjar.common.SqlTime.utc;
 @Component
 class RegistrationThrottle {
 
-	private final JdbcClient jdbc;
-
-	private final Clock clock;
+	private final AttemptCounter attempts;
 
 	private final RegistrationProperties properties;
 
 	RegistrationThrottle(JdbcClient jdbc, Clock clock, RegistrationProperties properties) {
-		this.jdbc = jdbc;
-		this.clock = clock;
+		this.attempts = new AttemptCounter(jdbc, clock, "registration_attempts", "attempts", properties.window());
 		this.properties = properties;
 	}
 
@@ -46,7 +33,7 @@ class RegistrationThrottle {
 	 * @throws ErrorResponseException with status 429 and {@code Retry-After}
 	 */
 	void check(HttpServletRequest request) {
-		check(request, "address:", "Too many registrations from this address; try again in %d seconds");
+		check(request, "address:", "Too many registrations from this address");
 	}
 
 	/**
@@ -55,58 +42,18 @@ class RegistrationThrottle {
 	 * @throws ErrorResponseException with status 429 and {@code Retry-After}
 	 */
 	void checkEmailRequest(HttpServletRequest request) {
-		check(request, "email:", "Too many requests from this address; try again in %d seconds");
+		check(request, "email:", "Too many requests from this address");
 	}
 
-	private void check(HttpServletRequest request, String scope, String message) {
-		recordAttempt(request, scope).ifPresent((blockedUntil) -> {
-			// Rounded up, so that a client that waits as told is let in.
-			long seconds = Math.max(1, Duration.between(clock.instant(), blockedUntil).toSeconds() + 1);
-			var ex = new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS,
-					ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
-							message.formatted(seconds)),
-					null);
-			ex.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
-			throw ex;
+	private void check(HttpServletRequest request, String scope, String reason) {
+		attempts.count(scope + ClientNetwork.of(request), properties.maxPerAddress()).ifPresent((blockedUntil) -> {
+			throw attempts.refusal(reason, blockedUntil);
 		});
-	}
-
-	/**
-	 * Counts the attempt and checks it against the limit in one statement, so that
-	 * concurrent attempts cannot overshoot it.
-	 * @return when registrations become possible again, or empty if this one may proceed
-	 */
-	private Optional<Instant> recordAttempt(HttpServletRequest request, String scope) {
-		Instant now = clock.instant();
-		Window window = jdbc.sql("""
-				INSERT INTO registration_attempts (key_hash, attempts, window_start) VALUES (:key, 1, :now)
-				ON CONFLICT (key_hash) DO UPDATE SET
-				    attempts = CASE WHEN registration_attempts.window_start > :expired
-				                    THEN registration_attempts.attempts + 1 ELSE 1 END,
-				    window_start = CASE WHEN registration_attempts.window_start > :expired
-				                        THEN registration_attempts.window_start ELSE :now END
-				RETURNING attempts, window_start
-				""")
-			.param("key", Secrets.hash(scope + ClientNetwork.of(request)))
-			.param("now", utc(now))
-			.param("expired", utc(now.minus(properties.window())))
-			.query((rs, row) -> new Window(rs.getInt("attempts"),
-					instant(rs, "window_start")))
-			.single();
-		if (window.attempts() <= properties.maxPerAddress()) {
-			return Optional.empty();
-		}
-		return Optional.of(window.start().plus(properties.window()));
 	}
 
 	@Scheduled(fixedDelay = 10, timeUnit = TimeUnit.MINUTES)
 	void deleteExpired() {
-		jdbc.sql("DELETE FROM registration_attempts WHERE window_start <= :expired")
-			.param("expired", utc(clock.instant().minus(properties.window())))
-			.update();
-	}
-
-	private record Window(int attempts, Instant start) {
+		attempts.deleteExpired();
 	}
 
 }

@@ -55,8 +55,10 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
   stay in order. A checker takes a request when it has a free slot. Requests older
   than `nightjar.checks.queue-timeout` (30 seconds) are skipped: the monitor will be
   due again soon, and checking a backlog late would only show stale results.
-- Delivery is at most once, like a check whose instance dies: a lost request leaves a
-  gap that shows as unwatched time, never a made-up outage. A report delivered twice
+- Delivery is at most once, like a check whose instance dies. A monitor whose check
+  brought no result is checked again after its interval, or five minutes if that is longer
+  ([ADR 6](decisions/0006-retry-lost-checks-within-minutes.md)); a gap shows as unwatched
+  time, never as a made-up outage. A report delivered twice
   is stored once. A report that cannot be stored, such as while the database restarts,
   is retried at growing intervals for up to 15 minutes, holding up the reports of its
   partition, and then skipped.

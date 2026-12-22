@@ -148,6 +148,17 @@ class MonitorTests {
 		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.UP);
 	}
 
+	/** The claim planned the next check early, in case no result would come. */
+	@Test
+	void waitsItsWholeIntervalAfterAResult() {
+		Monitor monitor = checkedMonitor(true);
+		ReflectionTestUtils.setField(monitor, "nextCheckAt", NOW.plus(Monitor.RETRY_DELAY));
+
+		monitor.recordCheck(new CheckOutcome(NOW, null), NOW.plusSeconds(5));
+
+		assertThat(monitor.getNextCheckAt()).isEqualTo(NOW.plusSeconds(3_600));
+	}
+
 	@Test
 	void isCheckedEveryMinuteWhileDown() {
 		Monitor monitor = checkedMonitor(true);

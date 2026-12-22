@@ -178,15 +178,17 @@ class MaintenanceWindows {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Around around(long monitorId, Instant at) {
 		return jdbc.sql("""
-				SELECT max(w.ends_at) FILTER (WHERE w.ends_at > :at) AS running_until,
-				       max(w.ends_at) FILTER (WHERE w.ends_at <= :at) AS last_end
+				SELECT max(w.ends_at) FILTER (WHERE w.starts_at <= :at AND w.ends_at > :at) AS running_until,
+				       max(w.ends_at) FILTER (WHERE w.ends_at <= :at) AS last_end,
+				       min(w.ends_at) FILTER (WHERE w.ends_at > :at) AS next_end
 				FROM maintenance_window_monitors wm
 				JOIN maintenance_windows w ON w.id = wm.window_id
-				WHERE wm.monitor_id = :monitor AND w.starts_at <= :at
+				WHERE wm.monitor_id = :monitor
 				""")
 			.param("monitor", monitorId)
 			.param("at", utc(at))
-			.query((rs, _) -> new Around(optionalInstant(rs, "running_until"), optionalInstant(rs, "last_end")))
+			.query((rs, _) -> new Around(optionalInstant(rs, "running_until"), optionalInstant(rs, "last_end"),
+					optionalInstant(rs, "next_end")))
 			.single();
 	}
 
@@ -235,8 +237,9 @@ class MaintenanceWindows {
 	/**
 	 * @param runningUntil when the window that the check fell into ends, if it did
 	 * @param lastEnd when the latest window before the check ended
+	 * @param nextEnd when the first window to end after the check does so, running or planned
 	 */
-	record Around(Optional<Instant> runningUntil, Optional<Instant> lastEnd) {
+	record Around(Optional<Instant> runningUntil, Optional<Instant> lastEnd, Optional<Instant> nextEnd) {
 	}
 
 }

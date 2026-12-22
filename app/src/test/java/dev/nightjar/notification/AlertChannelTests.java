@@ -283,6 +283,19 @@ class AlertChannelTests {
 		assertThat(statusAndError()).containsExactly("FAILED The webhook answered 404");
 	}
 
+	/** They pile up while the server is down, and would only confuse a day later. */
+	@Test
+	void doesNotSendAlertsThatWaitedForADay() throws Exception {
+		setWebhook(url("/hook"));
+		goDown();
+		jdbc.sql("UPDATE notification_outbox SET created_at = now() - interval '25 hours'").update();
+
+		sender.sendDue();
+
+		assertThat(received).isEmpty();
+		assertThat(statusAndError()).containsExactly("FAILED Waited for more than a day");
+	}
+
 	/** Webhooks are reached under the same rules as monitored sites. */
 	@Test
 	void refusesPrivateAddresses() throws Exception {

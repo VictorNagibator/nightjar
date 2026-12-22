@@ -217,6 +217,14 @@ class Outbox {
 			.update();
 	}
 
+	/** Ends delivery of an alert that waited too long, keeping the error of its last attempt if any. */
+	@Transactional
+	public void giveUp(long id, String reason) {
+		jdbc.sql("UPDATE notification_outbox SET status = 'FAILED', last_error = COALESCE(last_error, ?) WHERE id = ?")
+			.params(reason, id)
+			.update();
+	}
+
 	@Transactional
 	public void retryAt(long id, Instant time, String error) {
 		jdbc.sql("UPDATE notification_outbox SET next_attempt_at = ?, last_error = ? WHERE id = ?")

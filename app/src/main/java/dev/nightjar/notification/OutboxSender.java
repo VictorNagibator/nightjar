@@ -2,7 +2,6 @@ package dev.nightjar.notification;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -80,6 +79,12 @@ class OutboxSender {
 	/** Returns false if the channel is in trouble and the rest had better wait. */
 	private boolean send(AlertSender sender, Delivery delivery) {
 		Channel channel = delivery.channel();
+		// Checked first: alerts also wait while this server is down or a channel is not set up.
+		if (delivery.createdAt().plus(MAX_AGE).isBefore(clock.instant())) {
+			outbox.giveUp(delivery.id(), "Waited for more than a day");
+			metrics.failed(channel);
+			return true;
+		}
 		switch (sender.deliver(delivery)) {
 			case Outcome.Sent _ -> {
 				outbox.markSent(delivery.id());
@@ -90,14 +95,8 @@ class OutboxSender {
 				metrics.failed(channel);
 			}
 			case Outcome.Retry retry -> {
-				Instant now = clock.instant();
-				if (delivery.createdAt().plus(MAX_AGE).isBefore(now)) {
-					outbox.markFailed(delivery.id(), retry.reason());
-					metrics.failed(channel);
-					return true;
-				}
 				Duration delay = (retry.delay() != null) ? retry.delay() : backoff(delivery.attempts());
-				outbox.retryAt(delivery.id(), now.plus(delay), retry.reason());
+				outbox.retryAt(delivery.id(), clock.instant().plus(delay), retry.reason());
 				metrics.retried(channel);
 				return !retry.pauseChannel();
 			}

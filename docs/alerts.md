@@ -42,7 +42,8 @@ there
   belong to no incident and wait for nothing. Channels do not wait for each other: a
   slow webhook does not hold up Telegram.
 - Failures are retried with backoff (5 s, 10 s, 20 s, and so on, up to 10 minutes), and
-  given up after a day, when the alert would only confuse.
+  given up after a day, when the alert would only confuse. The same goes for alerts that
+  waited that long because this server was down.
 - When Telegram or the mail server is in trouble, the whole channel waits. When one
   webhook fails, only its own alerts wait: the receiver's trouble is not everyone's.
 - Answers that trying again cannot change end delivery at once: a Telegram user who

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 
 import dev.nightjar.web.Htmx;
+import dev.nightjar.web.PageErrors;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -62,8 +63,7 @@ final class ProblemResponses {
 	}
 
 	private static void sendHtml(HttpServletResponse response, ErrorResponseException ex, String html) {
-		response.setStatus(ex.getStatusCode().value());
-		ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+		PageErrors.apply(ex, response);
 		response.setContentType(MediaType.TEXT_HTML_VALUE);
 		response.setCharacterEncoding("UTF-8");
 		try {

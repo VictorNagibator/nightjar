@@ -6,6 +6,7 @@ import java.util.stream.Stream;
 
 import dev.nightjar.web.Htmx;
 import dev.nightjar.web.PageController;
+import dev.nightjar.web.PageErrors;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -113,8 +114,7 @@ class AccountSettingsPages {
 			confirmation.require(user, change.currentPassword(), request);
 		}
 		catch (ErrorResponseException ex) {
-			response.setStatus(ex.getStatusCode().value());
-			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+			PageErrors.apply(ex, response);
 			model.addAttribute("passwordError", ex.getBody().getDetail());
 			return "user/account :: password";
 		}
@@ -131,8 +131,7 @@ class AccountSettingsPages {
 			confirmation.require(user, password, request);
 		}
 		catch (ErrorResponseException ex) {
-			response.setStatus(ex.getStatusCode().value());
-			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+			PageErrors.apply(ex, response);
 			model.addAttribute("deletionError", ex.getBody().getDetail());
 			return "user/account :: deletion";
 		}

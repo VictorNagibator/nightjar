@@ -1,13 +1,13 @@
 package dev.nightjar.monitor;
 
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import dev.nightjar.user.CurrentUser;
 import dev.nightjar.web.Htmx;
 import dev.nightjar.web.PageController;
+import dev.nightjar.web.PageErrors;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
@@ -123,9 +123,7 @@ class MonitorPages {
 	}
 
 	private static String invalid(Model model, HttpServletResponse response, BindingResult binding, String view) {
-		Map<String, String> errors = new LinkedHashMap<>();
-		binding.getFieldErrors().forEach((error) -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
-		model.addAttribute("errors", errors);
+		model.addAttribute("errors", PageErrors.byField(binding));
 		response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
 		return view;
 	}

@@ -29,26 +29,29 @@
 			</div>
 			<p class="field-error" th:if="${nameError}" th:text="|Name: ${nameError}|">Name: required</p>
 			<p class="field-error" th:if="${urlError}" th:text="|URL: ${urlError}|">URL: invalid</p>
-			<details>
+			<!--/* Open when it comes back with errors: a choice in it may be the cause. */-->
+			<details th:open="${form != null}">
 				<summary>More options</summary>
 				<div class="form-grid">
 					<label>Check every
 						<select name="intervalSec">
 							<option th:each="option : ${intervals}" th:value="${option.seconds()}"
-								th:text="${option.label()}" th:selected="${option.seconds() == 60}">1 min</option>
+								th:text="${option.label()}" th:selected="${option.seconds() == (form?.intervalSec() ?: 60)}">1 min</option>
 						</select>
 					</label>
 					<label>Method
 						<select name="method">
 							<option value="GET">GET</option>
-							<option value="HEAD">HEAD</option>
+							<option value="HEAD" th:selected="${form?.method()?.name() == 'HEAD'}">HEAD</option>
 						</select>
 					</label>
 					<label>Timeout, ms
-						<input name="timeoutMs" type="number" min="1000" max="30000" step="500" value="10000">
+						<input name="timeoutMs" type="number" min="1000" max="30000" step="500" value="10000"
+							th:value="${form?.timeoutMs() ?: 10000}">
 					</label>
 					<label>Expected status
-						<input name="expectedStatus" type="number" min="100" max="599" value="200">
+						<input name="expectedStatus" type="number" min="100" max="599" value="200"
+							th:value="${form?.expectedStatus() ?: 200}">
 					</label>
 				</div>
 				<div class="form-grid texts">

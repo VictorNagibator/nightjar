@@ -51,6 +51,8 @@ services:
         condition: service_started
       mailpit:
         condition: service_started
+    # Checks and emails under way may take over a minute to finish and be stored.
+    stop_grace_period: 75s
     restart: unless-stopped
 
   checker:
@@ -65,6 +67,8 @@ services:
     depends_on:
       kafka:
         condition: service_started
+    # Checks under way may take a minute to finish and be reported.
+    stop_grace_period: 75s
     restart: unless-stopped
 
   # One broker that is also its own controller; messages are kept only while it runs,

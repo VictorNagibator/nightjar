@@ -42,6 +42,9 @@
 		     Remove both once its own versions are at least these. -->
 		<lz4-java.version>1.16.0</lz4-java.version>
 		<snappy-java.version>1.1.10.12</snappy-java.version>
+		<!-- Newer than Spring Boot 4.2.0 brings, whose 11.0.27 has a critical vulnerability.
+		     Remove it once Boot's own version is at least this. -->
+		<tomcat.version>11.0.30</tomcat.version>
 		<!-- ./mvnw spring-boot:run starts only the web application. -->
 		<spring-boot.run.skip>true</spring-boot.run.skip>
 	</properties>

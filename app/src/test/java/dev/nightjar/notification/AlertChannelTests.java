@@ -365,6 +365,19 @@ class AlertChannelTests {
 		assertThat(statusAndError()).containsExactly("FAILED Waited for more than a day");
 	}
 
+	@Test
+	void removesOldAlerts() throws Exception {
+		setWebhook(url("/hook"));
+		goDown();
+		sender.sendDue();
+		sender.prune();
+		assertThat(statusAndError()).hasSize(1);
+
+		jdbc.sql("UPDATE notification_outbox SET created_at = now() - interval '31 days'").update();
+		sender.prune();
+		assertThat(statusAndError()).isEmpty();
+	}
+
 	/** Webhooks are reached under the same rules as monitored sites. */
 	@Test
 	void refusesPrivateAddresses() throws Exception {

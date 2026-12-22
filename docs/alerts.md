@@ -50,6 +50,7 @@ there
 - Answers that trying again cannot change end delivery at once: a Telegram user who
   blocked the bot, a webhook that answers 4xx (but 408 and 429, which are retried), or
   a webhook at a private address.
+- Alerts are kept for 30 days as a record of their delivery.
 - A user who turns a channel on gets the alerts of later incidents, not old ones. One
   who turns it off, or removes the webhook, gets no queued alerts either.
 

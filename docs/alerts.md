@@ -45,7 +45,8 @@ there
   given up after a day, when the alert would only confuse. The same goes for alerts that
   waited that long because this server was down.
 - When Telegram or the mail server is in trouble, the whole channel waits. When one
-  webhook fails, only its own alerts wait: the receiver's trouble is not everyone's.
+  webhook fails or is slow, only its own alerts wait: the receiver's trouble is not
+  everyone's. Up to 50 users' webhooks are served at once.
 - Answers that trying again cannot change end delivery at once: a Telegram user who
   blocked the bot, a webhook that answers 4xx (but 408 and 429, which are retried), or
   a webhook at a private address.

@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -176,10 +177,32 @@ class Outbox {
 	 */
 	@Transactional
 	public Optional<Delivery> claim(Channel channel) {
+		return claimFor(channel, null);
+	}
+
+	/** The same for the alerts of one user. */
+	@Transactional
+	public Optional<Delivery> claim(Channel channel, long userId) {
+		return claimFor(channel, userId);
+	}
+
+	/** Those with a message due on the channel, the longest waiting first. */
+	@Transactional(readOnly = true)
+	public List<Long> usersWithDue(Channel channel) {
+		return jdbc.sql("""
+				SELECT user_id FROM notification_outbox
+				WHERE status = 'PENDING' AND channel = ? AND next_attempt_at <= ?
+				GROUP BY user_id
+				ORDER BY min(next_attempt_at)
+				""").params(channel.name(), now()).query(Long.class).list();
+	}
+
+	private Optional<Delivery> claimFor(Channel channel, Long userId) {
 		return jdbc.sql("""
 				WITH due AS MATERIALIZED (
 				    SELECT o.id FROM notification_outbox o
 				    WHERE o.status = 'PENDING' AND o.channel = :channel AND o.next_attempt_at <= :now
+				      AND (:user::bigint IS NULL OR o.user_id = :user)
 				      AND NOT EXISTS (
 				          SELECT 1 FROM notification_outbox earlier
 				          WHERE earlier.incident_id = o.incident_id AND earlier.channel = o.channel
@@ -195,6 +218,7 @@ class Outbox {
 				RETURNING o.id, o.user_id, o.type, o.text, o.attempts, o.created_at
 				""")
 			.param("channel", channel.name())
+			.param("user", userId, Types.BIGINT)
 			.param("now", now())
 			.param("leaseEnd", now().plus(LEASE))
 			.query((rs, _) -> new Delivery(rs.getLong("id"), channel, rs.getLong("user_id"), rs.getString("type"),

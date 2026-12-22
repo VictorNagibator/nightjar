@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import jakarta.persistence.Entity;
@@ -66,8 +67,13 @@ class Monitor {
 
 	private Instant certificateExpiresAt;
 
-	/** The latest warning sent about the current certificate, in days ahead; null if none. */
+	/** The latest warning sent about a certificate of this address, in days ahead; null if none. */
 	private Integer certificateWarnedDays;
+
+	/** The certificate that the warning was about, which may not be the current one. */
+	private String certificateWarnedHost;
+
+	private Instant certificateWarnedExpiresAt;
 
 	private Instant nextCheckAt;
 
@@ -184,8 +190,10 @@ class Monitor {
 
 	/**
 	 * Keeps the certificate of the latest answer, and warns once at each threshold it
-	 * crosses. A renewed certificate is a new one: it gets its own warnings. A check that
-	 * got no answer says nothing about the certificate.
+	 * crosses. A renewed certificate is a new one: it gets its own warnings, but only once
+	 * the one warned about has expired. Until then the owner knows, and servers that share
+	 * an address and were not all renewed would repeat the warning with every other check.
+	 * A check that got no answer says nothing about the certificate.
 	 */
 	private Optional<MonitorEvent> recordCertificate(CheckOutcome outcome) {
 		if (!outcome.answered()) {
@@ -196,11 +204,8 @@ class Monitor {
 			forgetCertificate();
 			return Optional.empty();
 		}
-		if (!seen.host().equals(certificateHost) || !seen.expiresAt().equals(certificateExpiresAt)) {
-			certificateHost = seen.host();
-			certificateExpiresAt = seen.expiresAt();
-			certificateWarnedDays = null;
-		}
+		certificateHost = seen.host();
+		certificateExpiresAt = seen.expiresAt();
 		Duration left = Duration.between(outcome.checkedAt(), seen.expiresAt());
 		Integer due = null;
 		for (int days : CERTIFICATE_WARNINGS) {
@@ -208,17 +213,28 @@ class Monitor {
 				due = days;
 			}
 		}
-		if (due == null || (certificateWarnedDays != null && certificateWarnedDays <= due)) {
+		if (due == null || knowsOf(seen, due, outcome.checkedAt())) {
 			return Optional.empty();
 		}
 		certificateWarnedDays = due;
+		certificateWarnedHost = seen.host();
+		certificateWarnedExpiresAt = seen.expiresAt();
 		return Optional.of(new MonitorEvent.CertificateExpiring(info(), seen, outcome.checkedAt()));
+	}
+
+	/** Whether the owner was warned at this threshold, about this certificate or its predecessor. */
+	private boolean knowsOf(TlsCertificate seen, int due, Instant now) {
+		return certificateWarnedDays != null && certificateWarnedDays <= due
+				&& seen.host().equals(certificateWarnedHost)
+				&& (seen.expiresAt().equals(certificateWarnedExpiresAt) || certificateWarnedExpiresAt.isAfter(now));
 	}
 
 	private void forgetCertificate() {
 		certificateHost = null;
 		certificateExpiresAt = null;
 		certificateWarnedDays = null;
+		certificateWarnedHost = null;
+		certificateWarnedExpiresAt = null;
 	}
 
 	MonitorSettings settings() {
@@ -307,7 +323,8 @@ class Monitor {
 
 	/** Whether the owner was warned that the current certificate is about to expire. */
 	boolean isCertificateExpiring() {
-		return certificateWarnedDays != null;
+		return certificateWarnedDays != null && Objects.equals(certificateWarnedHost, certificateHost)
+				&& Objects.equals(certificateWarnedExpiresAt, certificateExpiresAt);
 	}
 
 	Instant getNextCheckAt() {

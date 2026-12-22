@@ -73,9 +73,13 @@ class MonitorApiTests {
 	void showsTheCertificateOfTheSite() throws Exception {
 		String location = create();
 		jdbc.sql("""
-				UPDATE monitors SET certificate_host = 'example.com', certificate_expires_at = ?,
-				    certificate_warned_days = 14
-				WHERE id = ?""").params(OffsetDateTime.parse("2027-01-31T12:00:00Z"), idOf(location)).update();
+				UPDATE monitors SET certificate_host = 'example.com', certificate_expires_at = :expiresAt,
+				    certificate_warned_days = 14, certificate_warned_host = 'example.com',
+				    certificate_warned_expires_at = :expiresAt
+				WHERE id = :id""")
+			.param("expiresAt", OffsetDateTime.parse("2027-01-31T12:00:00Z"))
+			.param("id", idOf(location))
+			.update();
 		// Otherwise the monitor would be read as created, from the persistence context.
 		entityManager.clear();
 

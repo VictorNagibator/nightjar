@@ -22,7 +22,8 @@ the API returns them as `certificate` with the monitor.
   certificate first seen with less time left gets only the latest warning that
   applies.
 - A renewed certificate is a new one: it gets its own warnings, should it come close
-  to expiring in turn.
+  to expiring in turn, but not before the one already warned about has expired: servers
+  that share an address and were not all renewed present both in turn.
 - An answer without TLS forgets the certificate, and so does pointing the monitor at
   another address. A check that got no answer leaves it as it was.
 - A certificate that has expired, or that cannot be trusted, fails the TLS handshake:

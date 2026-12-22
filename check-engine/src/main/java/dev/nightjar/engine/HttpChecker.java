@@ -47,6 +47,9 @@ class HttpChecker implements AutoCloseable {
 	/** The largest timeout a monitor may have; the exact one is enforced per check. */
 	private static final Timeout SOCKET_TIMEOUT = Timeout.ofSeconds(30);
 
+	/** Tells the owner of a site who is asking, as good bots do. */
+	static final String USER_AGENT = "Nightjar (+https://github.com/VictorNagibator/nightjar)";
+
 	private final Clock clock;
 
 	private final OffloadingDnsResolver dnsResolver;
@@ -86,7 +89,7 @@ class HttpChecker implements AutoCloseable {
 			.setConnectionManager(connectionManager.build())
 			// Every check must prove that a new connection can be opened.
 			.setConnectionReuseStrategy((request, response, context) -> false)
-			.setUserAgent("uptime-monitor/1.0")
+			.setUserAgent(USER_AGENT)
 			.disableAutomaticRetries()
 			.disableCookieManagement()
 			.disableAuthCaching()

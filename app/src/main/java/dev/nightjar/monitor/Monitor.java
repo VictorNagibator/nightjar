@@ -24,6 +24,9 @@ class Monitor {
 	/** How soon to check again while an outage is suspected but not confirmed. */
 	static final Duration RECHECK_DELAY = Duration.ofSeconds(15);
 
+	/** How soon to check again while the monitor is down, to notice its recovery in time. */
+	static final Duration DOWN_DELAY = Duration.ofMinutes(1);
+
 	/** How many days before a certificate expires its owner is warned, latest last. */
 	static final List<Integer> CERTIFICATE_WARNINGS = List.of(14, 3);
 
@@ -103,10 +106,7 @@ class Monitor {
 		}
 		if (intervalChanged) {
 			// A shorter interval must not wait for a check planned with the longer one.
-			Instant latest = now.plusSeconds(intervalSec);
-			if (nextCheckAt.isAfter(latest)) {
-				nextCheckAt = latest;
-			}
+			checkBy(now.plusSeconds(intervalSec));
 		}
 		return Optional.empty();
 	}
@@ -134,10 +134,7 @@ class Monitor {
 	 * the checker's clock is behind, and checking at once could repeat that in a tight loop.
 	 */
 	void checkAfterMaintenance(Instant maintenanceEnd, Instant now) {
-		Instant latest = maintenanceEnd.isAfter(now) ? maintenanceEnd : now.plus(RECHECK_DELAY);
-		if (nextCheckAt.isAfter(latest)) {
-			nextCheckAt = latest;
-		}
+		checkBy(maintenanceEnd.isAfter(now) ? maintenanceEnd : now.plus(RECHECK_DELAY));
 	}
 
 	/**
@@ -166,17 +163,23 @@ class Monitor {
 			failingSince = outcome.checkedAt();
 		}
 		if (status == MonitorStatus.DOWN) {
+			checkBy(now.plus(DOWN_DELAY));
 			return Optional.empty();
 		}
 		if (consecutiveFailures >= FAILURES_UNTIL_DOWN) {
 			status = MonitorStatus.DOWN;
+			checkBy(now.plus(DOWN_DELAY));
 			return Optional.of(new MonitorEvent.WentDown(info(), failingSince, outcome.failure()));
 		}
-		Instant recheckAt = now.plus(RECHECK_DELAY);
-		if (nextCheckAt.isAfter(recheckAt)) {
-			nextCheckAt = recheckAt;
-		}
+		checkBy(now.plus(RECHECK_DELAY));
 		return Optional.empty();
+	}
+
+	/** Brings the next check forward, never back. */
+	private void checkBy(Instant latest) {
+		if (nextCheckAt.isAfter(latest)) {
+			nextCheckAt = latest;
+		}
 	}
 
 	/**

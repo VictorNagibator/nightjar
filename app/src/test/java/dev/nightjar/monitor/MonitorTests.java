@@ -149,6 +149,22 @@ class MonitorTests {
 	}
 
 	@Test
+	void isCheckedEveryMinuteWhileDown() {
+		Monitor monitor = checkedMonitor(true);
+		for (int i = 0; i < Monitor.FAILURES_UNTIL_DOWN; i++) {
+			ReflectionTestUtils.setField(monitor, "nextCheckAt", NEXT_CHECK);
+			monitor.recordCheck(failureAt(NOW), NOW);
+		}
+
+		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.DOWN);
+		assertThat(monitor.getNextCheckAt()).isEqualTo(NOW.plus(Monitor.DOWN_DELAY));
+
+		ReflectionTestUtils.setField(monitor, "nextCheckAt", NEXT_CHECK);
+		monitor.recordCheck(failureAt(NOW), NOW);
+		assertThat(monitor.getNextCheckAt()).isEqualTo(NOW.plus(Monitor.DOWN_DELAY));
+	}
+
+	@Test
 	void keepsTheCertificateOfTheLatestAnswer() {
 		Monitor monitor = checkedMonitor(true);
 		TlsCertificate certificate = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(90)));

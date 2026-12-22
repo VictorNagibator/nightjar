@@ -134,6 +134,19 @@ class StatusPageTests {
 					not(containsString("user@example.com")), not(containsString("Sign out")))));
 	}
 
+	@Test
+	void doesNotCallUnwatchedServicesOperational() throws Exception {
+		long page = insertPage(currentUser.id(), slug);
+		jdbc.sql("INSERT INTO status_page_monitors (status_page_id, monitor_id, show_url) VALUES (?, ?, false)")
+			.params(page, shop)
+			.update();
+		jdbc.sql("UPDATE monitors SET enabled = false WHERE id = ?").param(shop).update();
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous()))
+			.andExpect(content().string(allOf(containsString("Not watched"), containsString("is not known at the moment"),
+					not(containsString("operating normally")))));
+	}
+
 	/** Uptime checkers and proxies ask with HEAD whether a page is there. */
 	@Test
 	void answersHeadRequests() throws Exception {

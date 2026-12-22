@@ -107,6 +107,43 @@ class AccountDeletionTests {
 		assertThat(jdbc.sql("SELECT count(*) FROM monitors WHERE name = 'Shop'").query(Long.class).single()).isZero();
 	}
 
+	@Test
+	void changesThePasswordAndSignsOutEverywhere() throws Exception {
+		register(EMAIL, PASSWORD);
+		Cookie elsewhere = lastCookie(login(EMAIL, PASSWORD).andReturn(), "SESSION");
+		MvcResult login = login(EMAIL, PASSWORD).andReturn();
+		Cookie session = lastCookie(login, "SESSION");
+		Cookie token = lastCookie(login, "XSRF-TOKEN");
+		String changed = "another long passphrase";
+
+		changePassword(session, token, "wrong password", changed).andExpect(status().isForbidden());
+		changePassword(session, token, PASSWORD, "short").andExpect(status().isBadRequest());
+		mvc.perform(post("/account/password").cookie(session, token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.param("currentPassword", PASSWORD)
+			.param("newPassword", "short"))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(containsString("New password:")));
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isOk());
+
+		changePassword(session, token, PASSWORD, changed).andExpect(status().isNoContent());
+
+		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/v1/auth/me").cookie(elsewhere)).andExpect(status().isUnauthorized());
+		login(EMAIL, PASSWORD).andExpect(status().isUnauthorized());
+
+		MvcResult again = login(EMAIL, changed).andExpect(status().isNoContent()).andReturn();
+		Cookie newToken = lastCookie(again, "XSRF-TOKEN");
+		mvc.perform(post("/account/password").cookie(lastCookie(again, "SESSION"), newToken)
+			.header("X-XSRF-TOKEN", newToken.getValue())
+			.header("HX-Request", "true")
+			.param("currentPassword", changed)
+			.param("newPassword", PASSWORD))
+			.andExpect(status().isOk())
+			.andExpect(header().string("HX-Redirect", "/login?reset"));
+		login(EMAIL, PASSWORD).andExpect(status().isNoContent());
+	}
+
 	/** A stolen session must not make up for the limit on logins. */
 	@Test
 	void limitsGuessesAtThePasswordOfASession() throws Exception {
@@ -174,6 +211,13 @@ class AccountDeletionTests {
 
 		mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isUnauthorized());
 		mvc.perform(get("/account").cookie(session)).andExpect(redirectedUrl("/login"));
+	}
+
+	private ResultActions changePassword(Cookie session, Cookie token, String current, String changed) throws Exception {
+		return mvc.perform(post("/api/v1/auth/me/password").cookie(session, token)
+			.header("X-XSRF-TOKEN", token.getValue())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"currentPassword\": \"%s\", \"newPassword\": \"%s\"}".formatted(current, changed)));
 	}
 
 	private void awaitBlockedTransaction() {

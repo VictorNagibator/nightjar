@@ -18,6 +18,7 @@ the operations still need a session.
 | `POST /api/v1/auth/logout` | Sign out |
 | `GET /api/v1/auth/me` | The signed-in user and their time zone |
 | `PUT /api/v1/auth/me` | Change the account's settings: `timeZone`, such as `Europe/Berlin` |
+| `POST /api/v1/auth/me/password` | Change the password: `currentPassword`, `newPassword`. Ends every session, this one included, and revokes API tokens; session only |
 | `POST /api/v1/auth/me/deletion` | Delete the account and everything in it: `password`; session only. See [Deleting an account](security.md#deleting-an-account) |
 | `GET /api/v1/auth/tokens` | Your API tokens, without the tokens themselves; session only |
 | `POST /api/v1/auth/tokens` | Create an API token: `name`. The response is the only place where the token appears; session only |
@@ -85,7 +86,7 @@ curl -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
   http://localhost:8080/api/v1/monitors
 ```
 
-A token acts as its owner on every endpoint but those of API tokens, until it is
+A token acts as its owner on every endpoint but those of API tokens, the password and account deletion, until it is
 revoked. A request with a token that is unknown or revoked gets 401 with
 `WWW-Authenticate: Bearer error="invalid_token"`. See
 [Security](security.md#api-tokens) for how tokens are kept.

@@ -22,6 +22,20 @@
 			<button type="button" class="link">Use it</button></p>
 		<div><button type="submit" class="primary">Save</button></div>
 	</form>
+	<form th:fragment="password" method="post" class="card form" hx-post="/account/password" hx-swap="outerHTML"
+			hx-disabled-elt="find button">
+		<h2>Password</h2>
+		<p class="muted">Changing it signs you out everywhere, here too, and revokes your API tokens.</p>
+		<p class="alert" role="alert" th:if="${passwordError}" th:text="${passwordError}">The password is wrong</p>
+		<label>Current password
+			<input type="password" name="currentPassword" autocomplete="current-password" required>
+		</label>
+		<label>New password
+			<input type="password" name="newPassword" autocomplete="new-password" required minlength="10">
+			<span class="hint">At least 10 characters</span>
+		</label>
+		<div><button type="submit" class="primary">Change password</button></div>
+	</form>
 	<section th:replace="~{user/two-factor :: section}"></section>
 	<section th:fragment="tokens" id="api-tokens" class="card form">
 		<div class="row spread">
@@ -30,7 +44,7 @@
 		</div>
 		<p class="muted">A script can use the <a href="/swagger-ui.html">REST API</a> with a token instead of signing
 			in: it sends <code>Authorization: Bearer</code> and the token. A token can do all that you
-			can, except manage tokens and delete the account, until you revoke it; changing your password revokes
+			can, except change the password, manage tokens and delete the account, until you revoke it; changing your password revokes
 			them all.</p>
 		<div class="notice" role="status" th:if="${createdToken}">
 			<p>Copy the token now: it is not shown again.</p>

@@ -68,6 +68,19 @@ class AccountController {
 	}
 
 	/**
+	 * Changes the password, ends every session of the user, this one included, and revokes
+	 * their API tokens. API tokens cannot do this.
+	 */
+	@PostMapping("/me/password")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void changePassword(@AuthenticationPrincipal UserPrincipal user, @Valid @RequestBody PasswordChange change,
+			HttpServletRequest request) throws ServletException {
+		confirmation.require(user, change.currentPassword(), request);
+		accounts.changePassword(user.id(), change.newPassword());
+		request.logout();
+	}
+
+	/**
 	 * Deletes the signed-in user's account with everything in it, for good. A POST, since
 	 * proxies may drop the body of a DELETE. API tokens cannot do this.
 	 */

@@ -85,6 +85,11 @@ class OutboxSender {
 		startWebhooks();
 	}
 
+	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
+	void prune() {
+		outbox.prune();
+	}
+
 	/** Starts a thread for each user with due alerts, unless one is at work for them. */
 	private List<Future<?>> startWebhooks() {
 		List<Future<?>> started = new ArrayList<>();

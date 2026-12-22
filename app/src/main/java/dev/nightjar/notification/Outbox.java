@@ -37,6 +37,9 @@ class Outbox {
 	/** Must exceed the time one message can take, or it would be sent twice. */
 	private static final Duration LEASE = Duration.ofMinutes(1);
 
+	/** Far beyond the day after which delivery is given up. */
+	private static final Duration RETENTION = Duration.ofDays(30);
+
 	/** In the owner's zone, named: "2026-12-06 14:03:05 (Asia/Novosibirsk)". */
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss '('VV')'");
 
@@ -254,6 +257,12 @@ class Outbox {
 		jdbc.sql("UPDATE notification_outbox SET next_attempt_at = ?, last_error = ? WHERE id = ?")
 			.params(time.atOffset(ZoneOffset.UTC), error, id)
 			.update();
+	}
+
+	/** Removes old alerts: sent and failed ones only tell how delivery went. */
+	@Transactional
+	public void prune() {
+		jdbc.sql("DELETE FROM notification_outbox WHERE created_at < ?").param(now().minus(RETENTION)).update();
 	}
 
 	private OffsetDateTime now() {

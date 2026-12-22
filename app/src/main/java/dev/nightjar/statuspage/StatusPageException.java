@@ -1,13 +1,17 @@
 package dev.nightjar.statuspage;
 
-/** A change to status pages that cannot be made; the message is meant for the user. */
-class StatusPageException extends RuntimeException {
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.ErrorResponseException;
 
-	/** The form field that the message is about, or null if it concerns the whole form. */
+/** A change to status pages that cannot be made; the detail is meant for the user. */
+class StatusPageException extends ErrorResponseException {
+
+	/** The form field that the detail is about, or null if it concerns the whole form. */
 	private final String field;
 
-	private StatusPageException(String field, String message) {
-		super(message);
+	private StatusPageException(String field, String detail) {
+		super(HttpStatus.CONFLICT, ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail), null);
 		this.field = field;
 	}
 

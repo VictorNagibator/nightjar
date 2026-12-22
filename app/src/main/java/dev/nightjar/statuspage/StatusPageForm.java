@@ -16,11 +16,12 @@ import jakarta.validation.constraints.Size;
  * @param showUrl the monitors whose address to show as well
  */
 record StatusPageForm(@NotBlank @Size(max = 100) String title,
-		@NotBlank @Pattern(regexp = SLUG,
-				message = "use 3 to 40 lower-case letters, digits and hyphens, not at either end") String slug,
+		@NotBlank @Pattern(regexp = SLUG, message = SLUG_RULE) String slug,
 		List<Long> monitor, List<Long> showUrl) {
 
 	static final String SLUG = "[a-z0-9][a-z0-9-]{1,38}[a-z0-9]";
+
+	static final String SLUG_RULE = "use 3 to 40 lower-case letters, digits and hyphens, not at either end";
 
 	StatusPageForm {
 		title = (title != null) ? title.strip() : null;

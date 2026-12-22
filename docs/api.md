@@ -38,6 +38,11 @@ the operations still need a session.
 | `GET /api/v1/maintenance` | Maintenance running and planned, then the latest past |
 | `GET /api/v1/maintenance/{id}` | Read |
 | `DELETE /api/v1/maintenance/{id}` | Call off planned maintenance, or end it now if it is running |
+| `POST /api/v1/status-pages` | Create a [status page](uptime.md#status-pages): `title`, `slug` and optionally `monitors`, a list of `id` and `showUrl` in the order to show |
+| `GET /api/v1/status-pages` | Your status pages with their monitors |
+| `GET /api/v1/status-pages/{id}` | Read |
+| `PUT /api/v1/status-pages/{id}` | Replace the title, address and monitors |
+| `DELETE /api/v1/status-pages/{id}` | Delete; its address stops working |
 | `POST /api/v1/telegram/link` | Create a one-time link that connects a Telegram chat |
 | `GET /api/v1/telegram` | Whether Telegram is connected |
 | `DELETE /api/v1/telegram` | Disconnect Telegram |

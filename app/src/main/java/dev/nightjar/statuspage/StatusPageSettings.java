@@ -35,17 +35,17 @@ class StatusPageSettings {
 
 	private final Monitors monitors;
 
-	private final PublicStatusCache cache;
+	private final StatusPageEditor editor;
 
 	private final CurrentUser currentUser;
 
 	private final StatusPageProperties properties;
 
-	StatusPageSettings(StatusPages pages, Monitors monitors, PublicStatusCache cache, CurrentUser currentUser,
+	StatusPageSettings(StatusPages pages, Monitors monitors, StatusPageEditor editor, CurrentUser currentUser,
 			StatusPageProperties properties) {
 		this.pages = pages;
 		this.monitors = monitors;
-		this.cache = cache;
+		this.editor = editor;
 		this.currentUser = currentUser;
 		this.properties = properties;
 	}
@@ -64,9 +64,7 @@ class StatusPageSettings {
 			return invalid(model, response, errors(binding), "statuspage/list :: create-form");
 		}
 		try {
-			StatusPage page = pages.create(currentUser.id(), form.title(), form.slug());
-			// Someone may have tried the address before the page was there.
-			cache.evict(form.slug());
+			StatusPage page = editor.create(currentUser.id(), form.title(), form.slug(), List.of());
 			Htmx.redirect(response, BASE + "/" + page.id());
 		}
 		catch (StatusPageException ex) {
@@ -108,24 +106,20 @@ class StatusPageSettings {
 			.map((monitorId) -> new StatusPage.Entry(monitorId, form.showUrl().contains(monitorId)))
 			.toList();
 		try {
-			if (!pages.update(currentUser.id(), id, form.title(), form.slug(), entries)) {
+			if (!editor.update(page, form.title(), form.slug(), entries)) {
 				throw new ErrorResponseException(HttpStatus.NOT_FOUND);
 			}
 		}
 		catch (StatusPageException ex) {
 			return refused(ex, model, response, "statuspage/edit :: settings-form");
 		}
-		cache.evict(page.slug());
-		cache.evict(form.slug());
 		Htmx.redirect(response, BASE + "/" + id + "?saved");
 		return "statuspage/edit :: settings-form";
 	}
 
 	@DeleteMapping(BASE + "/{id}")
 	void delete(@PathVariable long id, HttpServletResponse response) {
-		StatusPage page = require(id);
-		pages.delete(currentUser.id(), id);
-		cache.evict(page.slug());
+		editor.delete(require(id));
 		Htmx.redirect(response, BASE);
 		response.setStatus(HttpStatus.NO_CONTENT.value());
 	}
@@ -166,9 +160,9 @@ class StatusPageSettings {
 
 	private static String refused(StatusPageException ex, Model model, HttpServletResponse response, String view) {
 		if (ex.field() != null) {
-			return invalid(model, response, Map.of(ex.field(), ex.getMessage()), view);
+			return invalid(model, response, Map.of(ex.field(), ex.getBody().getDetail()), view);
 		}
-		model.addAttribute("alert", ex.getMessage());
+		model.addAttribute("alert", ex.getBody().getDetail());
 		response.setStatus(HttpStatus.CONFLICT.value());
 		return view;
 	}

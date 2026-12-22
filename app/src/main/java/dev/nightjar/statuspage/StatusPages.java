@@ -63,7 +63,7 @@ class StatusPages {
 	 * is taken
 	 */
 	@Transactional
-	StatusPage create(long userId, String title, String slug) {
+	StatusPage create(long userId, String title, String slug, List<StatusPage.Entry> entries) {
 		// Without the lock, parallel requests could all see room for one more.
 		jdbc.sql("SELECT id FROM users WHERE id = ? FOR NO KEY UPDATE").param(userId).query(Long.class).single();
 		long count = jdbc.sql("SELECT count(*) FROM status_pages WHERE user_id = ?")
@@ -78,7 +78,8 @@ class StatusPages {
 				ON CONFLICT (slug) DO NOTHING
 				RETURNING id
 				""").params(userId, slug, title).query(Long.class).optional().orElseThrow(StatusPageException::slugTaken);
-		return new StatusPage(id, userId, slug, title, 0);
+		insert(id, entries);
+		return new StatusPage(id, userId, slug, title, entries.size());
 	}
 
 	/**
@@ -102,6 +103,11 @@ class StatusPages {
 			return false;
 		}
 		jdbc.sql("DELETE FROM status_page_monitors WHERE status_page_id = ?").param(id).update();
+		insert(id, entries);
+		return true;
+	}
+
+	private void insert(long id, List<StatusPage.Entry> entries) {
 		for (int position = 0; position < entries.size(); position++) {
 			StatusPage.Entry entry = entries.get(position);
 			jdbc.sql("""
@@ -110,7 +116,6 @@ class StatusPages {
 				.params(id, entry.monitorId(), entry.showUrl(), position)
 				.update();
 		}
-		return true;
 	}
 
 	/** @return false if the user has no such page */

@@ -62,6 +62,13 @@ authenticator app (TOTP, RFC 6238: six digits, every 30 seconds) besides the pas
 - The QR code is drawn by the application; the secret goes to no other service.
 
 ## Email confirmation and password reset
+## Changing the password
+
+Users change it on the Account page or through the [API](api.md), with or without a mail
+server. It takes the current password, not only a session, and wrong ones count as failed
+logins, with the same [limits](#limits). The new one ends every session, revokes every
+API token, and voids a reset link sent before. An API token cannot do it.
+
 
 On when the server can send email (`spring.mail.host`, see
 [Running Nightjar](operations.md#email)); without it, accounts are usable at once and

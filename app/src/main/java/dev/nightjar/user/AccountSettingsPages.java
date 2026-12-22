@@ -98,6 +98,32 @@ class AccountSettingsPages {
 		return "user/account :: tokens";
 	}
 
+	/** Signs the user out everywhere, here too. */
+	@PostMapping("/account/password")
+	String changePassword(@AuthenticationPrincipal UserPrincipal user, @Valid @ModelAttribute PasswordChange change,
+			BindingResult binding, HttpServletRequest request, HttpServletResponse response, Model model)
+			throws ServletException {
+		if (binding.hasErrors()) {
+			response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
+			model.addAttribute("passwordError",
+					"New password: " + binding.getFieldErrors().getFirst().getDefaultMessage());
+			return "user/account :: password";
+		}
+		try {
+			confirmation.require(user, change.currentPassword(), request);
+		}
+		catch (ErrorResponseException ex) {
+			response.setStatus(ex.getStatusCode().value());
+			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+			model.addAttribute("passwordError", ex.getBody().getDetail());
+			return "user/account :: password";
+		}
+		accounts.changePassword(user.id(), change.newPassword());
+		request.logout();
+		Htmx.redirect(response, SecurityConfiguration.LOGIN_PAGE + "?reset");
+		return "user/account :: password";
+	}
+
 	@PostMapping("/account/delete")
 	String delete(@AuthenticationPrincipal UserPrincipal user, @RequestParam(defaultValue = "") String password,
 			HttpServletRequest request, HttpServletResponse response, Model model) throws ServletException {

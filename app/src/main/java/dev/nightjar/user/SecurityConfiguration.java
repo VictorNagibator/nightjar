@@ -79,7 +79,7 @@ class SecurityConfiguration {
 	/**
 	 * API requests with a bearer token: no session, so no CSRF token either, since the
 	 * browser never adds the header by itself. A session cookie sent along is ignored.
-	 * Tokens cannot delete the account, nor manage tokens: a stolen one cannot make itself a successor.
+	 * Tokens cannot change the password, delete the account, nor manage tokens: a stolen one cannot make itself a successor.
 	 */
 	@Bean
 	@Order(Ordered.HIGHEST_PRECEDENCE + 2)
@@ -89,7 +89,8 @@ class SecurityConfiguration {
 		RequestMatcher api = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
 		http.securityMatcher((request) -> ApiTokenFilter.hasBearerToken(request) && api.matches(request))
 			.authorizeHttpRequests((requests) -> requests
-				.requestMatchers("/api/v1/auth/tokens", "/api/v1/auth/tokens/**", "/api/v1/auth/me/deletion")
+				.requestMatchers("/api/v1/auth/tokens", "/api/v1/auth/tokens/**", "/api/v1/auth/me/password",
+						"/api/v1/auth/me/deletion")
 				.denyAll()
 				.anyRequest()
 				.authenticated())

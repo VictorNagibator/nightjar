@@ -17,7 +17,8 @@ public record CheckTarget(long monitorId, String url, CheckMethod method, int ti
 	 * comes back in the form in which it was requested.
 	 */
 	boolean describes(MonitorSettings settings) {
-		return AsciiUrl.of(url).equals(AsciiUrl.of(settings.url())) && method == settings.method() && expectedStatus == settings.expectedStatus()
+		return AsciiUrl.of(url).equals(AsciiUrl.of(settings.url())) && method == settings.method()
+				&& expectedStatus == settings.expectedStatus()
 				&& Objects.equals(expectedText, settings.expectedText())
 				&& Objects.equals(forbiddenText, settings.forbiddenText());
 	}

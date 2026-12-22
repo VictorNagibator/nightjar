@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
 public final class AsciiUrl {
 
 	/** Scheme, host, and the rest from the port on. A host with credentials does not match. */
-	private static final Pattern URL = Pattern.compile("(?<scheme>https?://)(?<host>[^/?#:@\\[\\]]+)(?<rest>(:\\d*)?([/?#].*)?)",
+	private static final Pattern URL = Pattern.compile(
+			"(?<scheme>https?://)(?<host>[^/?#:@\\[\\]]+)(?<rest>(:\\d*)?([/?#].*)?)",
 			Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
 	private AsciiUrl() {

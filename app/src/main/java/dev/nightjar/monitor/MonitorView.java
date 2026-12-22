@@ -3,6 +3,7 @@ package dev.nightjar.monitor;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeSet;
 
 /**
@@ -12,8 +13,8 @@ import java.util.TreeSet;
  * @param maintenanceUntil when the running maintenance ends, null if there is none
  */
 record MonitorView(long id, String name, String url, CheckMethod method, int intervalSec, int timeoutMs,
-		int expectedStatus, String expectedText, String forbiddenText, boolean enabled, String statusClass, String statusLabel, TlsCertificate certificate,
-		boolean certificateExpiring, Instant maintenanceUntil) {
+		int expectedStatus, String expectedText, String forbiddenText, boolean enabled, String statusClass,
+		String statusLabel, TlsCertificate certificate, boolean certificateExpiring, Instant maintenanceUntil) {
 
 	/** Offered in the interval select; a monitor's own value is added if it is not among them. */
 	private static final List<Integer> INTERVALS = List.of(60, 120, 300, 600, 900, 1800, 3600, 21600, 43200, 86400);
@@ -30,7 +31,7 @@ record MonitorView(long id, String name, String url, CheckMethod method, int int
 			statusLabel = "Maintenance";
 		}
 		else {
-			statusClass = monitor.getStatus().name().toLowerCase();
+			statusClass = monitor.getStatus().name().toLowerCase(Locale.ROOT);
 			statusLabel = switch (monitor.getStatus()) {
 				case UP -> "Up";
 				case DOWN -> "Down";

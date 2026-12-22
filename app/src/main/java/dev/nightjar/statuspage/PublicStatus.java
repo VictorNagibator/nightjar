@@ -2,6 +2,7 @@ package dev.nightjar.statuspage;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 import dev.nightjar.incident.IncidentNotes;
 import dev.nightjar.monitor.MonitorState;
@@ -60,7 +61,7 @@ record PublicStatus(String title, Instant updatedAt, String timeZone, String ove
 				statusLabel = "Maintenance";
 			}
 			else {
-				statusClass = monitor.status().name().toLowerCase();
+				statusClass = monitor.status().name().toLowerCase(Locale.ROOT);
 				statusLabel = switch (monitor.status()) {
 					case UP -> "Operational";
 					case DOWN -> "Down";

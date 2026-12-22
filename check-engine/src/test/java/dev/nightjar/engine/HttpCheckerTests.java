@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -135,6 +136,20 @@ class HttpCheckerTests {
 		assertThat(result.httpStatus()).isEqualTo(200);
 		assertThat(result.latencyMs()).isNotNegative();
 		assertThat(result.errorType()).isNull();
+	}
+
+	@Test
+	void saysWhoIsAsking() throws Exception {
+		AtomicReference<String> userAgent = new AtomicReference<>();
+		server.createContext("/agent", exchange -> {
+			userAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
+			exchange.sendResponseHeaders(200, -1);
+			exchange.close();
+		});
+
+		check("/agent", 200);
+
+		assertThat(userAgent.get()).startsWith("Nightjar (+https://");
 	}
 
 	@Test

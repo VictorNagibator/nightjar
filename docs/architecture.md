@@ -70,6 +70,8 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
   case-sensitively. The status is checked first; a body without the expected text
   fails the check with `TEXT_MISSING`, one with the forbidden text with `TEXT_FOUND`.
   Only GET monitors can check texts, as a HEAD response has no body.
+- Requests name themselves `Nightjar (+https://github.com/VictorNagibator/nightjar)` in
+  `User-Agent`, for the owners of sites to recognise and allow.
 - An address may hold characters outside ASCII, such as `https://пример.рф/цены`. It is
   kept and shown as typed, and requested as a browser does: the host as Punycode, the
   rest percent-encoded. A host with one of the few characters that Java would turn into

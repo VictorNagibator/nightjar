@@ -46,10 +46,11 @@ authenticator app (TOTP, RFC 6238: six digits, every 30 seconds) besides the pas
   per account, 5 in 15 minutes, and resetting the password does not lift that limit:
   otherwise whoever holds the mailbox could go on guessing.
 - Turning it on gives ten recovery codes of 80 random bits, each good for one sign-in
-  without the app. Only their hashes are stored.
+  without the app. Only their hashes are stored. The Account page makes new ones, which
+  takes the password and voids the old.
 - Turning it on ends the user's other sessions, since someone who stole the password may
   be signed in already. API tokens stay, and the page says to check them.
-- Turning it on or off takes the password: with a stolen session alone, someone could
+- Turning it on or off and making recovery codes take the password: with a stolen session alone, someone could
   otherwise lock the owner out. For the same reason the key is shown only right after the
   password, not again after a wrong code, and wrong codes in a setup count towards the
   limit per account. A setup not finished within 15 minutes expires.
@@ -61,7 +62,6 @@ authenticator app (TOTP, RFC 6238: six digits, every 30 seconds) besides the pas
 - API tokens work without a code. Making one takes a session, and so the code.
 - The QR code is drawn by the application; the secret goes to no other service.
 
-## Email confirmation and password reset
 ## Changing the password
 
 Users change it on the Account page or through the [API](api.md), with or without a mail
@@ -69,6 +69,7 @@ server. It takes the current password, not only a session, and wrong ones count 
 logins, with the same [limits](#limits). The new one ends every session, revokes every
 API token, and voids a reset link sent before. An API token cannot do it.
 
+## Email confirmation and password reset
 
 On when the server can send email (`spring.mail.host`, see
 [Running Nightjar](operations.md#email)); without it, accounts are usable at once and

@@ -17,8 +17,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * The part of the account page that turns two-factor authentication on and off. Both
- * take the password: with a stolen session alone, turning it on would lock the owner out.
+ * The part of the account page that turns two-factor authentication on and off and makes
+ * new recovery codes. All take the password: with a stolen session alone, turning it on
+ * would lock the owner out, and recovery codes would let the thief in for good.
  * Finishing a setup takes none, so it neither shows the key again nor lets codes be guessed.
  */
 @PageController
@@ -71,12 +72,24 @@ class TwoFactorPages {
 		if (recoveryCodes.isPresent()) {
 			throttle.forgetCodes(user.id());
 			model.addAttribute("recoveryCodes", recoveryCodes.get());
+			model.addAttribute("justTurnedOn", true);
 		}
 		else {
 			response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
 			model.addAttribute("twoFactorError",
 					"This code is wrong. Check that the clock of your phone is right, and try the next one.");
 			model.addAttribute("codeExpected", true);
+		}
+		return section(user, model);
+	}
+
+	/** Shows new recovery codes, once; the old ones stop working. */
+	@PostMapping(BASE + "/recovery-codes")
+	String renewRecoveryCodes(@AuthenticationPrincipal UserPrincipal user,
+			@RequestParam(defaultValue = "") String password, HttpServletRequest request, HttpServletResponse response,
+			Model model) {
+		if (confirmed(user, password, request, response, model)) {
+			twoFactor.renewRecoveryCodes(user.id()).ifPresent((codes) -> model.addAttribute("recoveryCodes", codes));
 		}
 		return section(user, model);
 	}

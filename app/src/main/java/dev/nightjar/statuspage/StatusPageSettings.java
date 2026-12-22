@@ -65,6 +65,8 @@ class StatusPageSettings {
 		}
 		try {
 			StatusPage page = pages.create(currentUser.id(), form.title(), form.slug());
+			// Someone may have tried the address before the page was there.
+			cache.evict(form.slug());
 			Htmx.redirect(response, BASE + "/" + page.id());
 		}
 		catch (StatusPageException ex) {

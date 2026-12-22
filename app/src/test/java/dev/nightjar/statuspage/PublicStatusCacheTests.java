@@ -20,6 +20,7 @@ import dev.nightjar.monitor.Monitors;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 
 class PublicStatusCacheTests {
@@ -60,6 +61,22 @@ class PublicStatusCacheTests {
 			}
 		}
 		assertThat(pages.lookups("real")).isEqualTo(1);
+	}
+
+	@Test
+	void doesNotKeepWhatWasReadBeforeAChange() throws Exception {
+		pages.release = new CountDownLatch(1);
+		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			Future<Optional<PublicStatus>> request = executor.submit(() -> cache.get("real"));
+			await().atMost(Duration.ofSeconds(5)).until(() -> pages.lookups("real") == 1);
+
+			cache.evict("real");
+			pages.release.countDown();
+			request.get(5, TimeUnit.SECONDS);
+		}
+
+		assertThat(cache.get("real")).isPresent();
+		assertThat(pages.lookups("real")).isEqualTo(2);
 	}
 
 	/** Has a page at "real" only, and counts the lookups of each address. */

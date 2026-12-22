@@ -96,6 +96,16 @@ class StatusPageTests {
 	}
 
 	@Test
+	void showsANewPageAtAnAddressTriedBefore() throws Exception {
+		mvc.perform(get("/status/{slug}", slug).with(anonymous())).andExpect(status().isNotFound());
+
+		mvc.perform(htmx(post("/status-pages")).with(xsrf()).param("title", "Acme").param("slug", slug))
+			.andExpect(status().isOk());
+
+		mvc.perform(get("/status/{slug}", slug).with(anonymous())).andExpect(status().isOk());
+	}
+
+	@Test
 	void limitsPagesPerUser() throws Exception {
 		for (int i = 0; i < 10; i++) {
 			insertPage(currentUser.id(), slug + "-" + i);

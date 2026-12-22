@@ -6,8 +6,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -23,6 +21,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /**
  * Counts failed logins per email and per client address in PostgreSQL, so that every
@@ -134,7 +135,7 @@ class LoginThrottle {
 			.param("now", utc(now))
 			.param("expired", utc(now.minus(properties.failureWindow())))
 			.query((rs, row) -> new Count(rs.getInt("failures"),
-					rs.getObject("window_start", OffsetDateTime.class).toInstant()))
+					instant(rs, "window_start")))
 			.optional();
 	}
 
@@ -167,10 +168,6 @@ class LoginThrottle {
 
 	private Key codeKey(long userId) {
 		return new Key(hash("code:" + userId), properties.maxFailuresPerEmail());
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 	private static byte[] hash(String key) {

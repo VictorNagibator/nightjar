@@ -8,8 +8,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
@@ -19,6 +17,9 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /** Each user's webhook: where alerts are posted, and the secret that signs them. */
 @Component
@@ -75,7 +76,7 @@ class Webhooks {
 				""")
 			.param(userId)
 			.query((rs, _) -> new LastDelivery(rs.getString("status"), rs.getString("last_error"),
-					rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+					instant(rs, "created_at")))
 			.optional();
 	}
 
@@ -104,11 +105,7 @@ class Webhooks {
 
 	private static Webhook webhook(ResultSet rs, int row) throws SQLException {
 		return new Webhook(rs.getString("url"), rs.getString("secret"),
-				rs.getObject("created_at", OffsetDateTime.class).toInstant());
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
+				instant(rs, "created_at"));
 	}
 
 	record Webhook(String url, String secret, Instant createdAt) {

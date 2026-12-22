@@ -6,8 +6,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -22,6 +20,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /**
  * Planned work. A window never begins in the past, and one that is over never changes:
@@ -222,16 +223,8 @@ class MaintenanceWindows {
 				instant(rs, "ends_at"), targets);
 	}
 
-	private static Instant instant(ResultSet rs, String column) throws SQLException {
-		return rs.getObject(column, OffsetDateTime.class).toInstant();
-	}
-
 	private static Optional<Instant> optionalInstant(ResultSet rs, String column) throws SQLException {
-		return Optional.ofNullable(rs.getObject(column, OffsetDateTime.class)).map(OffsetDateTime::toInstant);
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
+		return Optional.ofNullable(instant(rs, column));
 	}
 
 	/**

@@ -6,8 +6,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -21,6 +19,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /**
  * Counts registration attempts per client address in PostgreSQL, so that every instance
@@ -92,7 +93,7 @@ class RegistrationThrottle {
 			.param("now", utc(now))
 			.param("expired", utc(now.minus(properties.window())))
 			.query((rs, row) -> new Window(rs.getInt("attempts"),
-					rs.getObject("window_start", OffsetDateTime.class).toInstant()))
+					instant(rs, "window_start")))
 			.single();
 		if (window.attempts() <= properties.maxPerAddress()) {
 			return Optional.empty();
@@ -105,10 +106,6 @@ class RegistrationThrottle {
 		jdbc.sql("DELETE FROM registration_attempts WHERE window_start <= :expired")
 			.param("expired", utc(clock.instant().minus(properties.window())))
 			.update();
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 	private static byte[] hash(String key) {

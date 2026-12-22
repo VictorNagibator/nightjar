@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,6 +24,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /**
  * Alerts are stored in the transaction that changes the incident or monitor they are
@@ -226,7 +228,7 @@ class Outbox {
 			.param("leaseEnd", now().plus(LEASE))
 			.query((rs, _) -> new Delivery(rs.getLong("id"), channel, rs.getLong("user_id"), rs.getString("type"),
 					rs.getString("text"), rs.getInt("attempts"),
-					rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+					instant(rs, "created_at")))
 			.optional();
 	}
 
@@ -255,7 +257,7 @@ class Outbox {
 	@Transactional
 	public void retryAt(long id, Instant time, String error) {
 		jdbc.sql("UPDATE notification_outbox SET next_attempt_at = ?, last_error = ? WHERE id = ?")
-			.params(time.atOffset(ZoneOffset.UTC), error, id)
+			.params(utc(time), error, id)
 			.update();
 	}
 
@@ -266,7 +268,7 @@ class Outbox {
 	}
 
 	private OffsetDateTime now() {
-		return clock.instant().atOffset(ZoneOffset.UTC);
+		return utc(clock.instant());
 	}
 
 	static String format(Duration duration) {

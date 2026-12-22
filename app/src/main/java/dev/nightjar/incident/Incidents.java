@@ -3,8 +3,6 @@ package dev.nightjar.incident;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,6 +15,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /** Keeps incidents in step with monitors, in the very transaction that changes them. */
 @Component
@@ -87,15 +88,9 @@ class Incidents {
 	}
 
 	private static Incident map(ResultSet rs, int rowNumber) throws SQLException {
-		OffsetDateTime resolvedAt = rs.getObject("resolved_at", OffsetDateTime.class);
 		String resolution = rs.getString("resolution");
-		return new Incident(rs.getLong("id"), rs.getObject("started_at", OffsetDateTime.class).toInstant(),
-				resolvedAt != null ? resolvedAt.toInstant() : null,
+		return new Incident(rs.getLong("id"), instant(rs, "started_at"), instant(rs, "resolved_at"),
 				resolution != null ? Resolution.valueOf(resolution) : null, rs.getString("cause"));
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 }

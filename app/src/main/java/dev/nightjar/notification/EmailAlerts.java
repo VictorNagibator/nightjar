@@ -1,10 +1,11 @@
 package dev.nightjar.notification;
 
 import java.time.Clock;
-import java.time.ZoneOffset;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+
+import static dev.nightjar.common.SqlTime.utc;
 
 /** Which users want alerts by email, at their account's address. */
 @Component
@@ -29,7 +30,7 @@ class EmailAlerts {
 	void set(long userId, boolean enabled) {
 		if (enabled) {
 			jdbc.sql("INSERT INTO email_alerts (user_id, enabled_at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING")
-				.params(userId, clock.instant().atOffset(ZoneOffset.UTC))
+				.params(userId, utc(clock.instant()))
 				.update();
 		}
 		else {

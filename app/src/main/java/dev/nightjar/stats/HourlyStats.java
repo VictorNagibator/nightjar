@@ -4,8 +4,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +12,9 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /**
  * Statistics per monitor and hour, computed from check results and incidents. Finished
@@ -119,7 +120,7 @@ class HourlyStats {
 	public boolean aggregate(Instant now) {
 		Instant until = startOfHour(now.minus(properties.aggregationDelay()));
 		Instant from = jdbc.sql("SELECT aggregated_until FROM stats_aggregation FOR UPDATE")
-			.query((rs, _) -> Optional.ofNullable(rs.getObject(1, OffsetDateTime.class)).map(OffsetDateTime::toInstant))
+			.query((rs, _) -> Optional.ofNullable(instant(rs, "aggregated_until")))
 			.single()
 			.or(this::firstCheckHour)
 			.orElse(until);
@@ -173,7 +174,7 @@ class HourlyStats {
 	public List<HourlyStat> find(long monitorId, Instant from, Instant now) {
 		Instant start = startOfHour(from);
 		Instant aggregatedUntil = jdbc.sql("SELECT aggregated_until FROM stats_aggregation")
-			.query((rs, _) -> Optional.ofNullable(rs.getObject(1, OffsetDateTime.class)).map(OffsetDateTime::toInstant))
+			.query((rs, _) -> Optional.ofNullable(instant(rs, "aggregated_until")))
 			.single()
 			.filter(start::isBefore)
 			.orElse(start);
@@ -198,8 +199,8 @@ class HourlyStats {
 	}
 
 	private Optional<Instant> firstCheckHour() {
-		return jdbc.sql("SELECT min(checked_at) FROM check_results")
-			.query((rs, _) -> Optional.ofNullable(rs.getObject(1, OffsetDateTime.class)).map(OffsetDateTime::toInstant))
+		return jdbc.sql("SELECT min(checked_at) AS first_check FROM check_results")
+			.query((rs, _) -> Optional.ofNullable(instant(rs, "first_check")))
 			.single()
 			.map(HourlyStats::startOfHour);
 	}
@@ -209,13 +210,9 @@ class HourlyStats {
 	}
 
 	private static HourlyStat map(ResultSet rs, int rowNumber) throws SQLException {
-		return new HourlyStat(rs.getObject("hour", OffsetDateTime.class).toInstant(), rs.getLong("observed_ms"),
+		return new HourlyStat(instant(rs, "hour"), rs.getLong("observed_ms"),
 				rs.getLong("down_ms"), rs.getInt("checks"), rs.getInt("failed_checks"),
 				rs.getObject("avg_latency_ms", Integer.class), rs.getObject("p95_latency_ms", Integer.class));
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 }

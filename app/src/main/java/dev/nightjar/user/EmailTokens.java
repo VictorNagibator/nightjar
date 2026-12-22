@@ -3,14 +3,14 @@ package dev.nightjar.user;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+
+import static dev.nightjar.common.SqlTime.utc;
 
 /** One-time tokens for the links in emails. Only their hashes are stored. */
 @Component
@@ -78,10 +78,6 @@ class EmailTokens {
 	@Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
 	void deleteExpired() {
 		jdbc.sql("DELETE FROM email_tokens WHERE expires_at <= ?").param(utc(clock.instant())).update();
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 }

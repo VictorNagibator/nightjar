@@ -7,14 +7,15 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /** Connects users to Telegram chats by means of short-lived, single-use tokens. */
 @Component
@@ -69,7 +70,7 @@ class TelegramLinks {
 	public Optional<Instant> linkedAt(long userId) {
 		return jdbc.sql("SELECT linked_at FROM telegram_links WHERE user_id = ?")
 			.param(userId)
-			.query((rs, _) -> rs.getObject("linked_at", OffsetDateTime.class).toInstant())
+			.query((rs, _) -> instant(rs, "linked_at"))
 			.optional();
 	}
 
@@ -95,10 +96,6 @@ class TelegramLinks {
 		catch (NoSuchAlgorithmException ex) {
 			throw new IllegalStateException(ex);
 		}
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 	record LinkToken(String value, Instant expiresAt) {

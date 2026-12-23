@@ -20,13 +20,20 @@ public final class AsciiUrl {
 			"(?<scheme>https?://)(?<host>\\[[^/?#@\\[\\]]+\\]|[^/?#:@\\[\\]]+)(?<rest>(:\\d*)?([/?#].*)?)",
 			Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
+	/**
+	 * Characters that browsers keep (IDNA 2008) but {@link IDN} replaces or drops (IDNA 2003),
+	 * which gives the name of another site: sharp s, final sigma and the zero-width joiners.
+	 */
+	private static final Pattern AMBIGUOUS = Pattern.compile("[\\u00DF\\u03C2\\u200C\\u200D]");
+
 	private AsciiUrl() {
 	}
 
 	/**
 	 * Encodes the characters outside ASCII and leaves the rest as it is, so an address that
 	 * has none comes back unchanged.
-	 * @throws IllegalArgumentException if the host cannot be a domain name
+	 * @throws IllegalArgumentException if the host cannot be a domain name, or is one that
+	 * has to be given as Punycode because it would be taken for another
 	 */
 	public static String of(String url) {
 		if (isAscii(url)) {
@@ -42,6 +49,9 @@ public final class AsciiUrl {
 	private static String asciiHost(String host) {
 		if (isAscii(host)) {
 			return host;
+		}
+		if (AMBIGUOUS.matcher(host).find()) {
+			throw new IllegalArgumentException("The host has to be given as Punycode");
 		}
 		return IDN.toASCII(host);
 	}

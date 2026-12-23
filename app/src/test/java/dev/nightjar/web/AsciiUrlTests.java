@@ -33,6 +33,13 @@ class AsciiUrlTests {
 		assertThatIllegalArgumentException().isThrownBy(() -> AsciiUrl.of("https://" + "ф".repeat(70) + ".рф"));
 	}
 
+	/** Java would ask strasse.de, a browser asks xn--strae-oqa.de. */
+	@ParameterizedTest
+	@ValueSource(strings = { "https://straße.de", "https://βόλος.gr", "https://a\u200Db.com" })
+	void refusesHostsThatWouldBecomeAnother(String url) {
+		assertThatIllegalArgumentException().isThrownBy(() -> AsciiUrl.of(url));
+	}
+
 	/** Such addresses were accepted before the host was looked at here. */
 	@Test
 	void leavesAnAsciiHostAsItIs() {

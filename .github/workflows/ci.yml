@@ -61,6 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
+      # A failure of one image says nothing about the other.
+      fail-fast: false
       matrix:
         module: [app, checker]
     steps:

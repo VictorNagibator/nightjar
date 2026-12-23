@@ -1,18 +1,19 @@
 package dev.nightjar.user;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+
+import dev.nightjar.common.Secrets;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 /**
  * Personal tokens with which API clients act for a user without a session. Only their
@@ -102,15 +103,6 @@ class ApiTokens {
 			jdbc.sql("UPDATE api_tokens SET last_used_at = ? WHERE id = ?").params(utc(now), owner.get().id()).update();
 		}
 		return Optional.of(new UserPrincipal(owner.get().userId(), owner.get().email(), null));
-	}
-
-	private static Instant instant(ResultSet rs, String column) throws SQLException {
-		OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
-		return (value != null) ? value.toInstant() : null;
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 	/**

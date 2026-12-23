@@ -12,6 +12,7 @@ import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
 import dev.nightjar.web.Htmx;
 import dev.nightjar.web.PageController;
+import dev.nightjar.web.PageErrors;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
@@ -61,7 +62,7 @@ class StatusPageSettings {
 	String create(@Valid @ModelAttribute("form") StatusPageForm form, BindingResult binding,
 			HttpServletResponse response, Model model) {
 		if (binding.hasErrors()) {
-			return invalid(model, response, errors(binding), "statuspage/list :: create-form");
+			return invalid(model, response, PageErrors.byField(binding), "statuspage/list :: create-form");
 		}
 		try {
 			StatusPage page = editor.create(currentUser.id(), form.title(), form.slug(), List.of());
@@ -93,7 +94,7 @@ class StatusPageSettings {
 			.map((monitorId) -> new StatusPage.Entry(monitorId, form.showUrl().contains(monitorId)))
 			.toList()));
 		if (binding.hasErrors()) {
-			return invalid(model, response, errors(binding), "statuspage/edit :: settings-form");
+			return invalid(model, response, PageErrors.byField(binding), "statuspage/edit :: settings-form");
 		}
 		// Only the user's own monitors, in the order posted; any other id is dropped.
 		Set<Long> owned = monitors.findOwned(currentUser.id(), form.monitor())
@@ -144,12 +145,6 @@ class StatusPageSettings {
 		}
 		remaining.values().forEach((monitor) -> choices.add(new Choice(monitor, false, false)));
 		return choices;
-	}
-
-	private static Map<String, String> errors(BindingResult binding) {
-		Map<String, String> errors = new LinkedHashMap<>();
-		binding.getFieldErrors().forEach((error) -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
-		return errors;
 	}
 
 	private static String invalid(Model model, HttpServletResponse response, Map<String, String> errors, String view) {

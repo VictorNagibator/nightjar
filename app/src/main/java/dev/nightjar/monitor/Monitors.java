@@ -2,19 +2,20 @@ package dev.nightjar.monitor;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.common.SqlTime.utc;
 
 /** What the monitor module offers to other modules. */
 @Component
@@ -75,8 +76,8 @@ public class Monitors {
 				RETURNING m.id AS monitor_id, m.url, m.method, m.timeout_ms, m.expected_status, m.expected_text,
 				    m.forbidden_text
 				""")
-			.param("now", OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
-			.param("retryAt", OffsetDateTime.ofInstant(now.plus(Monitor.RETRY_DELAY), ZoneOffset.UTC))
+			.param("now", utc(now))
+			.param("retryAt", utc(now.plus(Monitor.RETRY_DELAY)))
 			.param("limit", limit)
 			.query(CheckTarget.class)
 			.list();
@@ -137,6 +138,19 @@ public class Monitors {
 	public void requireOwned(long userId, long monitorId) {
 		if (!repository.existsByIdAndUserId(monitorId, userId)) {
 			throw new MonitorNotFoundException(monitorId);
+		}
+	}
+
+	/** Responds with 404 unless all of the monitors exist and belong to the user. */
+	@Transactional(readOnly = true)
+	public void requireOwned(long userId, Collection<Long> monitorIds) {
+		Set<Long> missing = new TreeSet<>(monitorIds);
+		if (missing.isEmpty()) {
+			return;
+		}
+		repository.findByUserIdAndIdIn(userId, monitorIds).forEach((monitor) -> missing.remove(monitor.getId()));
+		if (!missing.isEmpty()) {
+			throw new MonitorNotFoundException(missing.iterator().next());
 		}
 	}
 

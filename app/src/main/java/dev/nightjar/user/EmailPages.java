@@ -2,6 +2,7 @@ package dev.nightjar.user;
 
 import dev.nightjar.web.Htmx;
 import dev.nightjar.web.PageController;
+import dev.nightjar.web.PageErrors;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -125,8 +126,7 @@ class EmailPages {
 			return null;
 		}
 		catch (ErrorResponseException ex) {
-			response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+			PageErrors.apply(ex, response);
 			return ex.getBody().getDetail();
 		}
 	}

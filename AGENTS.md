@@ -41,7 +41,7 @@ A new setting that affects what is checked must go through `MonitorSettings`, `M
 
 ### Modules inside `app`
 
-Packages directly under `dev.nightjar` are Spring Modulith modules, and `ModularityTests` fails on cycles or on access to internals. Dependencies point one way: `web` ← `user` ← `monitor` ← `incident`, `checker`, `stats` ← `notification` (uses `incident`), `statuspage` (uses `incident`, `stats`). Only `checker` and `notification` use the engine.
+Packages directly under `dev.nightjar` are Spring Modulith modules, and `ModularityTests` fails on cycles or on access to internals. Dependencies point one way: `common` (small helpers) ← `web` ← `user` ← `monitor` ← `incident`, `checker`, `stats` ← `notification` (uses `incident`), `statuspage` (uses `incident`, `stats`). Only `checker` and `notification` use the engine.
 
 Modules reach each other through a few public types (`Monitors`, `CurrentUser`, `UserTimeZones`) and events. Each renders its own page fragments; the monitor page loads the others' fragments by URL through htmx, not through Java calls.
 
@@ -56,7 +56,7 @@ Modules reach each other through a few public types (`Monitors`, `CurrentUser`, 
 
 - Any request to an address a user chose goes through the engine (`HttpChecker`, `GuardedHttpClient`), which checks the IP when connecting. Never use a plain HTTP client for it.
 - Uptime counts watched time only. Each check result has a `covers_until`; gaps (pauses, our own downtime) count neither for nor against a site. See `docs/uptime.md`.
-- Take the time from the injected `Clock`. Store UTC; days and alert texts use the owner's zone from `UserTimeZones`.
+- Take the time from the injected `Clock`. Store UTC, converting with `SqlTime`; days and alert texts use the owner's zone from `UserTimeZones`.
 - Several instances may run at once: coordinate through PostgreSQL, not in memory.
 - The schema belongs to Flyway (`ddl-auto: validate`). Add a new `V<n>__*.sql` and never edit an existing one. Enum-like columns have CHECK constraints that need extending with the enum.
 - Actuator is on port 8081, which must stay unpublished. The main port has only `/livez` and `/readyz`.

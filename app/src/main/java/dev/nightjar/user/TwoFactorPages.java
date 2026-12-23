@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import dev.nightjar.web.PageController;
+import dev.nightjar.web.PageErrors;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -116,8 +117,7 @@ class TwoFactorPages {
 	}
 
 	private static void addError(ErrorResponseException ex, HttpServletResponse response, Model model) {
-		response.setStatus(ex.getStatusCode().value());
-		ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+		PageErrors.apply(ex, response);
 		model.addAttribute("twoFactorError", ex.getBody().getDetail());
 	}
 

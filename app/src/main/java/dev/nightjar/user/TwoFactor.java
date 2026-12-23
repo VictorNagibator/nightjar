@@ -6,16 +6,18 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
+import dev.nightjar.common.Secrets;
+
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.common.SqlTime.utc;
 
 /**
  * The second factor of users who turned it on: a code from their authenticator app, or
@@ -177,10 +179,6 @@ class TwoFactor {
 			}
 		}
 		return false;
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 	/** People type the spaces and hyphens that codes are shown with, or leave them out. */

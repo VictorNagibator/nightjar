@@ -1,11 +1,11 @@
 package dev.nightjar.user;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
 import dev.nightjar.web.Htmx;
 import dev.nightjar.web.PageController;
+import dev.nightjar.web.PageErrors;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -50,15 +50,13 @@ class AccountPages {
 	String register(@Valid @ModelAttribute("form") RegisterRequest form, BindingResult binding,
 			HttpServletRequest request, HttpServletResponse response, Model model) {
 		if (binding.hasErrors()) {
-			Map<String, String> errors = new LinkedHashMap<>();
-			binding.getFieldErrors().forEach((error) -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
-			return form(model, response, HttpStatus.UNPROCESSABLE_CONTENT, errors, null);
+			return form(model, response, HttpStatus.UNPROCESSABLE_CONTENT, PageErrors.byField(binding), null);
 		}
 		try {
 			throttle.check(request);
 		}
 		catch (ErrorResponseException ex) {
-			ex.getHeaders().forEach((name, values) -> values.forEach((value) -> response.addHeader(name, value)));
+			PageErrors.apply(ex, response);
 			return form(model, response, HttpStatus.TOO_MANY_REQUESTS, Map.of(), ex.getBody().getDetail());
 		}
 		Optional<Long> id = accounts.register(form.email(), form.password(), form.zone(), !emails.enabled());

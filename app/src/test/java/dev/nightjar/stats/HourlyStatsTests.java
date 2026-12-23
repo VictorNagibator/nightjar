@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import dev.nightjar.TestcontainersConfiguration;
 import dev.nightjar.user.CurrentUser;
@@ -130,6 +131,23 @@ class HourlyStatsTests {
 		assertThat(hours).extracting(HourlyStat::hour).containsExactly(START, START.plus(Duration.ofHours(1)));
 		assertThat(hours.getLast().observedMs()).isEqualTo(Duration.ofMinutes(20).toMillis());
 		assertThat(hours.getLast().downMs()).isEqualTo(Duration.ofMinutes(10).toMillis());
+	}
+
+	@Test
+	void keepsMonitorsApartWhenReadTogether() {
+		watchMinutes(0, 90, 0, 0);
+		long other = jdbc.sql("""
+				INSERT INTO monitors (user_id, name, url) VALUES (?, 'Idle', 'https://example.com') RETURNING id""")
+			.param(currentUser.id())
+			.query(Long.class)
+			.single();
+		stats.aggregate(START.plus(Duration.ofMinutes(65)));
+
+		Map<Long, List<HourlyStat>> found = stats.find(List.of(monitor, other), START, START.plus(Duration.ofMinutes(90)));
+
+		assertThat(found.get(monitor)).hasSize(2)
+			.isEqualTo(stats.find(monitor, START, START.plus(Duration.ofMinutes(90))));
+		assertThat(found.get(other)).isEmpty();
 	}
 
 	@Test

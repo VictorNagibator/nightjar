@@ -52,7 +52,10 @@ class StatusPages {
 	/** In the owner's order. */
 	@Transactional(readOnly = true)
 	List<StatusPage.Entry> entries(long pageId) {
-		return jdbc.sql("SELECT monitor_id, show_url FROM status_page_monitors WHERE status_page_id = ? ORDER BY position, monitor_id")
+		return jdbc.sql("""
+				SELECT monitor_id, show_url FROM status_page_monitors
+				WHERE status_page_id = ? ORDER BY position, monitor_id
+				""")
 			.param(pageId)
 			.query(StatusPage.Entry.class)
 			.list();

@@ -3,8 +3,6 @@ package dev.nightjar.checker;
 import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,6 +20,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.nightjar.common.SqlTime.instant;
+import static dev.nightjar.common.SqlTime.utc;
 
 @Component
 class CheckHistory {
@@ -117,7 +118,7 @@ class CheckHistory {
 				LIMIT ?
 				""").params(monitorId, utc(before), limit).query((rs, _) -> {
 			String error = rs.getString("error_type");
-			return new CheckResult(rs.getObject("checked_at", OffsetDateTime.class).toInstant(),
+			return new CheckResult(instant(rs, "checked_at"),
 					rs.getBoolean("success"), rs.getObject("http_status", Integer.class),
 					rs.getObject("latency_ms", Integer.class), error != null ? CheckError.valueOf(error) : null,
 					null);
@@ -126,10 +127,6 @@ class CheckHistory {
 
 	private static Instant max(Instant a, Instant b) {
 		return a.isAfter(b) ? a : b;
-	}
-
-	private static OffsetDateTime utc(Instant instant) {
-		return instant.atOffset(ZoneOffset.UTC);
 	}
 
 }

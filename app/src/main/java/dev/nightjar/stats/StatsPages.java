@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import dev.nightjar.monitor.Monitors;
 import dev.nightjar.user.CurrentUser;
@@ -46,10 +47,12 @@ class StatsPages {
 	@GetMapping("/monitors/uptime-summary")
 	String summary(@RequestParam(name = "id", defaultValue = "") List<Long> ids, Model model) {
 		Instant now = clock.instant();
+		List<Long> shown = ids.stream().distinct().limit(100).toList();
+		monitors.requireOwned(currentUser.id(), shown);
+		Map<Long, List<HourlyStat>> hours = stats.find(shown, now.minus(Duration.ofDays(30)), now);
 		List<SummaryCells> cells = new ArrayList<>();
-		for (long id : ids.stream().distinct().limit(100).toList()) {
-			monitors.requireOwned(currentUser.id(), id);
-			UptimeSummary summary = UptimeSummary.of(stats.find(id, now.minus(Duration.ofDays(30)), now), now);
+		for (long id : shown) {
+			UptimeSummary summary = UptimeSummary.of(hours.get(id), now);
 			cells.add(new SummaryCells(id, percent(summary.last24Hours().uptime()),
 					percent(summary.last30Days().uptime())));
 		}

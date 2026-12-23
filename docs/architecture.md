@@ -74,7 +74,8 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
   `User-Agent`, for the owners of sites to recognise and allow.
 - An address may hold characters outside ASCII, such as `https://пример.рф/цены`. It is
   kept and shown as typed, and requested as a browser does: the host as Punycode, the
-  rest percent-encoded.
+  rest percent-encoded. A host with one of the few characters that Java would turn into
+  another name, such as `ß`, is refused: it has to be given as Punycode.
 - Redirects are followed unless the expected status is itself 3xx.
 - Each TLS handshake records the server's certificate, and the result carries the one
   that expires first, with its host: across redirects, the check fails as soon as any

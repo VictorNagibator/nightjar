@@ -12,10 +12,19 @@ import java.util.regex.Pattern;
  */
 public final class AsciiUrl {
 
-	/** Scheme, host, and the rest from the port on. A host with credentials does not match. */
+	/**
+	 * Scheme, host, which may be an IPv6 address in brackets, and the rest from the port on.
+	 * A host with credentials does not match.
+	 */
 	private static final Pattern URL = Pattern.compile(
-			"(?<scheme>https?://)(?<host>[^/?#:@\\[\\]]+)(?<rest>(:\\d*)?([/?#].*)?)",
+			"(?<scheme>https?://)(?<host>\\[[^/?#@\\[\\]]+\\]|[^/?#:@\\[\\]]+)(?<rest>(:\\d*)?([/?#].*)?)",
 			Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+	/**
+	 * Characters that browsers keep (IDNA 2008) but {@link IDN} replaces or drops (IDNA 2003),
+	 * which gives the name of another site: sharp s, final sigma and the zero-width joiners.
+	 */
+	private static final Pattern AMBIGUOUS = Pattern.compile("[\\u00DF\\u03C2\\u200C\\u200D]");
 
 	private AsciiUrl() {
 	}
@@ -23,7 +32,8 @@ public final class AsciiUrl {
 	/**
 	 * Encodes the characters outside ASCII and leaves the rest as it is, so an address that
 	 * has none comes back unchanged.
-	 * @throws IllegalArgumentException if the host cannot be a domain name
+	 * @throws IllegalArgumentException if the host cannot be a domain name, or is one that
+	 * has to be given as Punycode because it would be taken for another
 	 */
 	public static String of(String url) {
 		if (isAscii(url)) {
@@ -33,7 +43,17 @@ public final class AsciiUrl {
 		if (!parts.matches()) {
 			throw new IllegalArgumentException("Not an http or https URL");
 		}
-		return parts.group("scheme") + IDN.toASCII(parts.group("host")) + percentEncode(parts.group("rest"));
+		return parts.group("scheme") + asciiHost(parts.group("host")) + percentEncode(parts.group("rest"));
+	}
+
+	private static String asciiHost(String host) {
+		if (isAscii(host)) {
+			return host;
+		}
+		if (AMBIGUOUS.matcher(host).find()) {
+			throw new IllegalArgumentException("The host has to be given as Punycode");
+		}
+		return IDN.toASCII(host);
 	}
 
 	private static String percentEncode(String text) {

@@ -12,8 +12,12 @@ import java.util.regex.Pattern;
  */
 public final class AsciiUrl {
 
-	/** Scheme, host, and the rest from the port on. A host with credentials does not match. */
-	private static final Pattern URL = Pattern.compile("(?<scheme>https?://)(?<host>[^/?#:@\\[\\]]+)(?<rest>(:\\d*)?([/?#].*)?)",
+	/**
+	 * Scheme, host, which may be an IPv6 address in brackets, and the rest from the port on.
+	 * A host with credentials does not match.
+	 */
+	private static final Pattern URL = Pattern.compile(
+			"(?<scheme>https?://)(?<host>\\[[^/?#@\\[\\]]+\\]|[^/?#:@\\[\\]]+)(?<rest>(:\\d*)?([/?#].*)?)",
 			Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
 	private AsciiUrl() {
@@ -32,7 +36,14 @@ public final class AsciiUrl {
 		if (!parts.matches()) {
 			throw new IllegalArgumentException("Not an http or https URL");
 		}
-		return parts.group("scheme") + IDN.toASCII(parts.group("host")) + percentEncode(parts.group("rest"));
+		return parts.group("scheme") + asciiHost(parts.group("host")) + percentEncode(parts.group("rest"));
+	}
+
+	private static String asciiHost(String host) {
+		if (isAscii(host)) {
+			return host;
+		}
+		return IDN.toASCII(host);
 	}
 
 	private static String percentEncode(String text) {

@@ -11,7 +11,8 @@ class HttpUrlTests {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "http://example.com", "HTTPS://example.com:8443/health?full=1", "http://[2001:db8::1]/",
-			"https://пример.рф", "https://пример.рф:8443/цены?город=Томск", "https://example.com/wiki/Тест" })
+			"https://пример.рф", "https://пример.рф:8443/цены?город=Томск", "https://example.com/wiki/Тест",
+			"http://[2001:db8::1]/Тест" })
 	void accepts(String url) {
 		assertThat(validator.isValid(url, null)).isTrue();
 	}

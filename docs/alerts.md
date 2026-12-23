@@ -22,7 +22,8 @@ the API returns them as `certificate` with the monitor.
   certificate first seen with less time left gets only the latest warning that
   applies.
 - A renewed certificate is a new one: it gets its own warnings, should it come close
-  to expiring in turn.
+  to expiring in turn, but not before the one already warned about has expired: servers
+  that share an address and were not all renewed present both in turn.
 - An answer without TLS forgets the certificate, and so does pointing the monitor at
   another address. A check that got no answer leaves it as it was.
 - A certificate that has expired, or that cannot be trusted, fails the TLS handshake:
@@ -41,9 +42,11 @@ there
   belong to no incident and wait for nothing. Channels do not wait for each other: a
   slow webhook does not hold up Telegram.
 - Failures are retried with backoff (5 s, 10 s, 20 s, and so on, up to 10 minutes), and
-  given up after a day, when the alert would only confuse.
+  given up after a day, when the alert would only confuse. The same goes for alerts that
+  waited that long because this server was down.
 - When Telegram or the mail server is in trouble, the whole channel waits. When one
-  webhook fails, only its own alerts wait: the receiver's trouble is not everyone's.
+  webhook fails or is slow, only its own alerts wait: the receiver's trouble is not
+  everyone's. Up to 50 users' webhooks are served at once.
 - Answers that trying again cannot change end delivery at once: a Telegram user who
   blocked the bot, a webhook that answers 4xx (but 408 and 429, which are retried), or
   a webhook at a private address.

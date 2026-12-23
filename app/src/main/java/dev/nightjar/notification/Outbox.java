@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -176,10 +177,40 @@ class Outbox {
 	 */
 	@Transactional
 	public Optional<Delivery> claim(Channel channel) {
+		return claimFor(channel, null);
+	}
+
+	/** The same for the alerts of one user. */
+	@Transactional
+	public Optional<Delivery> claim(Channel channel, long userId) {
+		return claimFor(channel, userId);
+	}
+
+	/**
+	 * Those with a message that {@link #claim} would take, the longest waiting first. One
+	 * that waits for an earlier message does not count: such users would come first every
+	 * time and take the places of those who can be served.
+	 */
+	@Transactional(readOnly = true)
+	public List<Long> usersWithDue(Channel channel) {
+		return jdbc.sql("""
+				SELECT o.user_id FROM notification_outbox o
+				WHERE o.status = 'PENDING' AND o.channel = :channel AND o.next_attempt_at <= :now
+				  AND NOT EXISTS (
+				      SELECT 1 FROM notification_outbox earlier
+				      WHERE earlier.incident_id = o.incident_id AND earlier.channel = o.channel
+				        AND earlier.id < o.id AND earlier.status = 'PENDING')
+				GROUP BY o.user_id
+				ORDER BY min(o.next_attempt_at)
+				""").param("channel", channel.name()).param("now", now()).query(Long.class).list();
+	}
+
+	private Optional<Delivery> claimFor(Channel channel, Long userId) {
 		return jdbc.sql("""
 				WITH due AS MATERIALIZED (
 				    SELECT o.id FROM notification_outbox o
 				    WHERE o.status = 'PENDING' AND o.channel = :channel AND o.next_attempt_at <= :now
+				      AND (:user::bigint IS NULL OR o.user_id = :user)
 				      AND NOT EXISTS (
 				          SELECT 1 FROM notification_outbox earlier
 				          WHERE earlier.incident_id = o.incident_id AND earlier.channel = o.channel
@@ -195,6 +226,7 @@ class Outbox {
 				RETURNING o.id, o.user_id, o.type, o.text, o.attempts, o.created_at
 				""")
 			.param("channel", channel.name())
+			.param("user", userId, Types.BIGINT)
 			.param("now", now())
 			.param("leaseEnd", now().plus(LEASE))
 			.query((rs, _) -> new Delivery(rs.getLong("id"), channel, rs.getLong("user_id"), rs.getString("type"),
@@ -214,6 +246,14 @@ class Outbox {
 	public void markFailed(long id, String error) {
 		jdbc.sql("UPDATE notification_outbox SET status = 'FAILED', last_error = ? WHERE id = ?")
 			.params(error, id)
+			.update();
+	}
+
+	/** Ends delivery of an alert that waited too long, keeping the error of its last attempt if any. */
+	@Transactional
+	public void giveUp(long id, String reason) {
+		jdbc.sql("UPDATE notification_outbox SET status = 'FAILED', last_error = COALESCE(last_error, ?) WHERE id = ?")
+			.params(reason, id)
 			.update();
 	}
 

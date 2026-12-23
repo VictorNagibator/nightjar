@@ -105,6 +105,22 @@ class PageTests {
 	}
 
 	@Test
+	void keepsTheOptionsOfAFormWithErrors() throws Exception {
+		mvc.perform(htmx(post("/monitors")).with(xsrf())
+			.param("name", "Blog")
+			.param("url", "nope")
+			.param("intervalSec", "3600")
+			.param("method", "HEAD")
+			.param("timeoutMs", "20000")
+			.param("expectedStatus", "301"))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().string(allOf(containsString("<details open=\"open\">"),
+					containsString("selected=\"selected\">1 h</option>"),
+					containsString("value=\"HEAD\" selected=\"selected\""), containsString("value=\"20000\""),
+					containsString("value=\"301\""))));
+	}
+
+	@Test
 	void setsTheTextsToCheckFromTheForms() throws Exception {
 		mvc.perform(htmx(post("/monitors")).with(xsrf())
 			.param("name", "Docs")

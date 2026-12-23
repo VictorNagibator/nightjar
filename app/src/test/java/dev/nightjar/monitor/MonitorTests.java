@@ -149,6 +149,22 @@ class MonitorTests {
 	}
 
 	@Test
+	void isCheckedEveryMinuteWhileDown() {
+		Monitor monitor = checkedMonitor(true);
+		for (int i = 0; i < Monitor.FAILURES_UNTIL_DOWN; i++) {
+			ReflectionTestUtils.setField(monitor, "nextCheckAt", NEXT_CHECK);
+			monitor.recordCheck(failureAt(NOW), NOW);
+		}
+
+		assertThat(monitor.getStatus()).isEqualTo(MonitorStatus.DOWN);
+		assertThat(monitor.getNextCheckAt()).isEqualTo(NOW.plus(Monitor.DOWN_DELAY));
+
+		ReflectionTestUtils.setField(monitor, "nextCheckAt", NEXT_CHECK);
+		monitor.recordCheck(failureAt(NOW), NOW);
+		assertThat(monitor.getNextCheckAt()).isEqualTo(NOW.plus(Monitor.DOWN_DELAY));
+	}
+
+	@Test
 	void keepsTheCertificateOfTheLatestAnswer() {
 		Monitor monitor = checkedMonitor(true);
 		TlsCertificate certificate = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(90)));
@@ -198,6 +214,34 @@ class MonitorTests {
 		assertThat(monitor.recordCheck(answer(NOW, renewed), NOW)).isEmpty();
 		assertThat(monitor.getCertificate()).isEqualTo(renewed);
 		assertThat(monitor.isCertificateExpiring()).isFalse();
+	}
+
+	/** One of two servers behind the address was not renewed. */
+	@Test
+	void warnsOnceWhenServersPresentDifferentCertificates() {
+		Monitor monitor = checkedMonitor(true);
+		TlsCertificate old = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(10)));
+		TlsCertificate renewed = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(80)));
+
+		assertThat(monitor.recordCheck(answer(NOW, old), NOW)).hasSize(1);
+		for (int i = 0; i < 3; i++) {
+			assertThat(monitor.recordCheck(answer(NOW, renewed), NOW)).isEmpty();
+			assertThat(monitor.isCertificateExpiring()).isFalse();
+			assertThat(monitor.recordCheck(answer(NOW, old), NOW)).isEmpty();
+			assertThat(monitor.isCertificateExpiring()).isTrue();
+		}
+		assertThat(monitor.recordCheck(answer(NOW.plus(Duration.ofDays(8)), old), NOW)).hasSize(1);
+	}
+
+	@Test
+	void warnsAboutTheRenewedCertificateInItsTurn() {
+		Monitor monitor = checkedMonitor(true);
+		monitor.recordCheck(answer(NOW, new TlsCertificate("example.com", NOW.plus(Duration.ofDays(2)))), NOW);
+		TlsCertificate renewed = new TlsCertificate("example.com", NOW.plus(Duration.ofDays(90)));
+
+		assertThat(monitor.recordCheck(answer(NOW.plus(Duration.ofDays(1)), renewed), NOW)).isEmpty();
+		assertThat(monitor.recordCheck(answer(NOW.plus(Duration.ofDays(77)), renewed), NOW)).hasSize(1);
+		assertThat(monitor.recordCheck(answer(NOW.plus(Duration.ofDays(88)), renewed), NOW)).hasSize(1);
 	}
 
 	@Test

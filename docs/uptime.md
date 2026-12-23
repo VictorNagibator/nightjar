@@ -7,6 +7,8 @@ page shows.
 
 - A monitor goes down after three failures in a row, rechecked every 15 seconds, and
   recovers on the first success. The incident starts at the first failure.
+- While it is down it is checked every minute, whatever its interval: with a check once a
+  day, an outage of minutes would otherwise count as a day of downtime.
 - If a check gets no response and the control hosts are unreachable too, the fault is
   on our side and the result is discarded (`nightjar.checker.control-hosts`).
 - Waiting for our own per-address connection limit does not count towards a check's

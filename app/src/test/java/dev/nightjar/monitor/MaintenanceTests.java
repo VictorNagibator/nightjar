@@ -6,6 +6,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 
 import com.jayway.jsonpath.JsonPath;
 import dev.nightjar.TestcontainersConfiguration;
@@ -106,6 +108,17 @@ class MaintenanceTests {
 		mvc.perform(post(PATH).with(xsrf()).contentType(MediaType.APPLICATION_JSON).content("""
 				{"title": "Up\\u0000grade", "endsAt": "%s", "monitorIds": [%d]}"""
 			.formatted(now.plusSeconds(3_600), monitor))).andExpect(status().isBadRequest());
+	}
+
+	/** Each would be a parameter of a query, of which PostgreSQL takes 65,535. */
+	@Test
+	void refusesAnEndlessListOfMonitors() throws Exception {
+		String ids = LongStream.rangeClosed(1, 70_000).mapToObj(Long::toString).collect(Collectors.joining(","));
+
+		mvc.perform(post(PATH).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"title\": \"Work\", \"endsAt\": \"" + Instant.now().plusSeconds(3_600)
+					+ "\", \"monitorIds\": [" + ids + "]}"))
+			.andExpect(status().isBadRequest());
 	}
 
 	@Test

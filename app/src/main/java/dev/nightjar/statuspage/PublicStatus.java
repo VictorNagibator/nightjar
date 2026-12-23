@@ -31,6 +31,11 @@ record PublicStatus(String title, Instant updatedAt, String timeZone, String ove
 			level = "warning";
 			text = "Some services are under maintenance.";
 		}
+		else if (services.stream().noneMatch((service) -> "up".equals(service.statusClass()))) {
+			// Paused, or added a moment ago: nothing is known about any of them.
+			level = "none";
+			text = "The state of the services is not known at the moment.";
+		}
 		else {
 			level = "good";
 			text = "All services are operating normally.";

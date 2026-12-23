@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import com.sun.net.httpserver.HttpServer;
@@ -140,6 +141,29 @@ class CheckerIntegrationTests {
 				.andExpect(jsonPath("$.checks[0].success").value(false))
 				.andExpect(jsonPath("$.checks[0].httpStatus").value(200))
 				.andExpect(jsonPath("$.checks[0].errorType").value("TEXT_MISSING"));
+		}
+		finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	void requestsAnAddressOutsideAsciiAsABrowserDoes() throws Exception {
+		List<String> paths = new CopyOnWriteArrayList<>();
+		HttpServer server = startServer();
+		server.createContext("/wiki/", (exchange) -> {
+			paths.add(exchange.getRequestURI().getPath());
+			exchange.sendResponseHeaders(200, -1);
+			exchange.close();
+		});
+		try {
+			long id = insertMonitor("http://127.0.0.1:" + server.getAddress().getPort() + "/wiki/Тест",
+					"now() - interval '1 second'");
+
+			scheduler.poll();
+
+			await().atMost(Duration.ofSeconds(10)).until(() -> countResults(id) == 1);
+			assertThat(paths).containsExactly("/wiki/Тест");
 		}
 		finally {
 			server.stop(0);

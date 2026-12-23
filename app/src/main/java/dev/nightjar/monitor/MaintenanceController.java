@@ -67,7 +67,7 @@ class MaintenanceController {
 	/** @param startsAt null for now */
 	record PlanRequest(@NotBlank @Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*",
 			message = "must not contain control characters") String title, Instant startsAt, @NotNull Instant endsAt,
-			@NotEmpty Set<@NotNull Long> monitorIds) {
+			@NotEmpty @Size(max = 10_000) Set<@NotNull Long> monitorIds) {
 	}
 
 }

@@ -124,9 +124,9 @@ class LoginThrottle {
 		return jdbc.sql("""
 				INSERT INTO login_failures (key_hash, failures, window_start) VALUES (:key, 1, :now)
 				ON CONFLICT (key_hash) DO UPDATE SET
-				    failures = CASE WHEN login_failures.window_start > :expired
+				    failures = CASE WHEN login_failures.window_start > :expired AND login_failures.failures > 0
 				                    THEN login_failures.failures + 1 ELSE 1 END,
-				    window_start = CASE WHEN login_failures.window_start > :expired
+				    window_start = CASE WHEN login_failures.window_start > :expired AND login_failures.failures > 0
 				                        THEN login_failures.window_start ELSE :now END
 				RETURNING failures, window_start
 				""")
@@ -139,10 +139,8 @@ class LoginThrottle {
 	}
 
 	private void uncount(Key key) {
-		jdbc.sql("DELETE FROM login_failures WHERE key_hash = :key AND failures <= 1")
-			.param("key", key.hash())
-			.update();
-		jdbc.sql("UPDATE login_failures SET failures = failures - 1 WHERE key_hash = :key")
+		// One statement: two logins that end together would both see the other's attempt.
+		jdbc.sql("UPDATE login_failures SET failures = failures - 1 WHERE key_hash = :key AND failures > 0")
 			.param("key", key.hash())
 			.update();
 	}

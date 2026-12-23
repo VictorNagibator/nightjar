@@ -90,12 +90,11 @@ class PublicStatusCache {
 		}
 		try {
 			entry = new Cached(load(slug), clock.instant().plus(properties.cacheTtl()));
-			evict(slug);
-			(entry.status().isPresent() ? pages : unknown).put(slug, entry);
+			keep(slug, load, entry);
 			load.complete(entry);
 			return entry.status();
 		}
-		catch (RuntimeException ex) {
+		catch (RuntimeException | Error ex) {
 			load.completeExceptionally(ex);
 			throw ex;
 		}
@@ -136,9 +135,26 @@ class PublicStatusCache {
 		});
 	}
 
+	/** Stores the entry, unless it was evicted while it was loading: it may be out of date. */
+	private void keep(String slug, CompletableFuture<Cached> load, Cached entry) {
+		loading.computeIfPresent(slug, (_, current) -> {
+			if (current == load) {
+				pages.remove(slug);
+				unknown.remove(slug);
+				(entry.status().isPresent() ? pages : unknown).put(slug, entry);
+			}
+			return current;
+		});
+	}
+
+	/** To be called once the change is committed. Requests from now on see it. */
 	void evict(String slug) {
-		pages.remove(slug);
-		unknown.remove(slug);
+		// In one step with keep, which must not store afterwards what was read before.
+		loading.compute(slug, (_, _) -> {
+			pages.remove(slug);
+			unknown.remove(slug);
+			return null;
+		});
 	}
 
 	private Optional<PublicStatus> load(String slug) {

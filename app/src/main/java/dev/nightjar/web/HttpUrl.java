@@ -14,7 +14,8 @@ import jakarta.validation.Payload;
 
 /**
  * An absolute http(s) URL without credentials. Checks syntax only: whether the host may
- * be contacted has to be decided at connection time, when its address is known.
+ * be contacted has to be decided at connection time, when its address is known. May hold
+ * characters outside ASCII: use {@link AsciiUrl} to request it.
  */
 @Target({ ElementType.FIELD, ElementType.TYPE_USE })
 @Retention(RetentionPolicy.RUNTIME)
@@ -35,12 +36,12 @@ public @interface HttpUrl {
 				return true;
 			}
 			try {
-				URI uri = new URI(value);
+				URI uri = new URI(AsciiUrl.of(value));
 				return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
 						&& uri.getHost() != null && uri.getRawUserInfo() == null && uri.getPort() != 0
 						&& uri.getPort() <= 65_535;
 			}
-			catch (URISyntaxException ex) {
+			catch (URISyntaxException | IllegalArgumentException ex) {
 				return false;
 			}
 		}

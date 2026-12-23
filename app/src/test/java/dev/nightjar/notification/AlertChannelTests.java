@@ -8,7 +8,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.nightjar.TestcontainersConfiguration;
@@ -43,6 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static dev.nightjar.Xsrf.xsrf;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -69,6 +72,9 @@ class AlertChannelTests {
 
 	@Autowired
 	OutboxSender sender;
+
+	@Autowired
+	Outbox outbox;
 
 	@Autowired
 	CurrentUser currentUser;
@@ -281,6 +287,82 @@ class AlertChannelTests {
 		sender.sendDue();
 
 		assertThat(statusAndError()).containsExactly("FAILED The webhook answered 404");
+	}
+
+	/** Else users whose recovery waits for a failing alert would take the places of the others. */
+	@Test
+	void countsNoUserWhoseAlertsWaitForAnEarlierOne() throws Exception {
+		// The request that sets the webhook signs the user out of this thread.
+		long user = currentUser.id();
+		setWebhook(url("/hook"));
+		answer = 503;
+		goDown();
+		sender.sendDue();
+		record(45, null);
+
+		assertThat(statusAndError()).containsExactly("PENDING The webhook answered 503", "PENDING null");
+		assertThat(outbox.usersWithDue(Channel.WEBHOOK)).isEmpty();
+
+		jdbc.sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second'").update();
+		assertThat(outbox.usersWithDue(Channel.WEBHOOK)).containsExactly(user);
+	}
+
+	@Test
+	void aHangingWebhookHoldsUpNoOneElse() throws Exception {
+		CountDownLatch release = new CountDownLatch(1);
+		CountDownLatch hanging = new CountDownLatch(1);
+		server.createContext("/hang", (exchange) -> {
+			hanging.countDown();
+			try {
+				release.await(8, TimeUnit.SECONDS);
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+			exchange.sendResponseHeaders(204, -1);
+			exchange.close();
+		});
+		setWebhook(url("/hang"));
+		goDown();
+		sender.sendWebhooks();
+		assertThat(hanging.await(5, TimeUnit.SECONDS)).isTrue();
+
+		long other = jdbc.sql("INSERT INTO users (email, password_hash) VALUES ('other@example.com', '!') RETURNING id")
+			.query(Long.class)
+			.single();
+		try {
+			jdbc.sql("INSERT INTO webhooks (user_id, url, secret, created_at) VALUES (?, ?, 'secret', now())")
+				.params(other, url("/hook"))
+				.update();
+			long id = jdbc.sql("INSERT INTO monitors (user_id, name, url) VALUES (?, 'Blog', 'https://example.com') RETURNING id")
+				.param(other)
+				.query(Long.class)
+				.single();
+			target = new CheckTarget(id, "https://example.com", CheckMethod.GET, 10_000, 200, null, null);
+			goDown();
+			sender.sendDue();
+
+			assertThat(received).hasSize(1);
+			release.countDown();
+			await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(statusAndError()).containsOnly("SENT null"));
+		}
+		finally {
+			release.countDown();
+			jdbc.sql("DELETE FROM users WHERE id = ?").param(other).update();
+		}
+	}
+
+	/** They pile up while the server is down, and would only confuse a day later. */
+	@Test
+	void doesNotSendAlertsThatWaitedForADay() throws Exception {
+		setWebhook(url("/hook"));
+		goDown();
+		jdbc.sql("UPDATE notification_outbox SET created_at = now() - interval '25 hours'").update();
+
+		sender.sendDue();
+
+		assertThat(received).isEmpty();
+		assertThat(statusAndError()).containsExactly("FAILED Waited for more than a day");
 	}
 
 	/** Webhooks are reached under the same rules as monitored sites. */

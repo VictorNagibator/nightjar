@@ -186,15 +186,23 @@ class Outbox {
 		return claimFor(channel, userId);
 	}
 
-	/** Those with a message due on the channel, the longest waiting first. */
+	/**
+	 * Those with a message that {@link #claim} would take, the longest waiting first. One
+	 * that waits for an earlier message does not count: such users would come first every
+	 * time and take the places of those who can be served.
+	 */
 	@Transactional(readOnly = true)
 	public List<Long> usersWithDue(Channel channel) {
 		return jdbc.sql("""
-				SELECT user_id FROM notification_outbox
-				WHERE status = 'PENDING' AND channel = ? AND next_attempt_at <= ?
-				GROUP BY user_id
-				ORDER BY min(next_attempt_at)
-				""").params(channel.name(), now()).query(Long.class).list();
+				SELECT o.user_id FROM notification_outbox o
+				WHERE o.status = 'PENDING' AND o.channel = :channel AND o.next_attempt_at <= :now
+				  AND NOT EXISTS (
+				      SELECT 1 FROM notification_outbox earlier
+				      WHERE earlier.incident_id = o.incident_id AND earlier.channel = o.channel
+				        AND earlier.id < o.id AND earlier.status = 'PENDING')
+				GROUP BY o.user_id
+				ORDER BY min(o.next_attempt_at)
+				""").param("channel", channel.name()).param("now", now()).query(Long.class).list();
 	}
 
 	private Optional<Delivery> claimFor(Channel channel, Long userId) {

@@ -74,6 +74,9 @@ class AlertChannelTests {
 	OutboxSender sender;
 
 	@Autowired
+	Outbox outbox;
+
+	@Autowired
 	CurrentUser currentUser;
 
 	@Autowired
@@ -284,6 +287,22 @@ class AlertChannelTests {
 		sender.sendDue();
 
 		assertThat(statusAndError()).containsExactly("FAILED The webhook answered 404");
+	}
+
+	/** Else users whose recovery waits for a failing alert would take the places of the others. */
+	@Test
+	void countsNoUserWhoseAlertsWaitForAnEarlierOne() throws Exception {
+		setWebhook(url("/hook"));
+		answer = 503;
+		goDown();
+		sender.sendDue();
+		record(45, null);
+
+		assertThat(statusAndError()).containsExactly("PENDING The webhook answered 503", "PENDING null");
+		assertThat(outbox.usersWithDue(Channel.WEBHOOK)).isEmpty();
+
+		jdbc.sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second'").update();
+		assertThat(outbox.usersWithDue(Channel.WEBHOOK)).containsExactly(currentUser.id());
 	}
 
 	@Test

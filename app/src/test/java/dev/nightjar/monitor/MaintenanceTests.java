@@ -159,6 +159,8 @@ class MaintenanceTests {
 		Instant end = now.plusSeconds(7_200);
 		windows.plan(currentUser.id(), "Upgrade", now.plusSeconds(3_600), end, Set.of(monitor));
 		monitors.claimDue(1_000);
+		monitors.recordOutcome(target(), new CheckOutcome(now, null));
+		entityManager.flush();
 
 		assertThat(nextCheckAt()).isEqualTo(end);
 
@@ -178,7 +180,7 @@ class MaintenanceTests {
 		assertThat(monitors.recordOutcome(target(), new CheckOutcome(now.minusSeconds(601), "Timeout"))).isPresent();
 	}
 
-	/** The claim has already planned the next check a whole interval ahead. */
+	/** The next check may be planned a whole interval ahead. */
 	@Test
 	void checksAgainAtTheEndOfTheMaintenanceThatACheckFellInto() {
 		planNextCheckInADay();

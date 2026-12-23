@@ -106,6 +106,29 @@ class TwoFactor {
 			return Optional.empty();
 		}
 		accounts.endOtherSessions(userId, sessionId);
+		return Optional.of(makeRecoveryCodes(userId));
+	}
+
+	/**
+	 * Replaces the recovery codes, used or not.
+	 * @return the new ones, the only time they are seen, or empty if the second factor is off
+	 */
+	@Transactional
+	Optional<List<String>> renewRecoveryCodes(long userId) {
+		// Locked: two requests at once would otherwise leave the user with twice the codes.
+		boolean on = jdbc.sql("SELECT user_id FROM two_factor WHERE user_id = ? AND enabled_at IS NOT NULL FOR UPDATE")
+			.param(userId)
+			.query(Long.class)
+			.optional()
+			.isPresent();
+		if (!on) {
+			return Optional.empty();
+		}
+		jdbc.sql("DELETE FROM recovery_codes WHERE user_id = ?").param(userId).update();
+		return Optional.of(makeRecoveryCodes(userId));
+	}
+
+	private List<String> makeRecoveryCodes(long userId) {
 		List<String> codes = new ArrayList<>();
 		for (int i = 0; i < RECOVERY_CODES; i++) {
 			byte[] random = new byte[10];
@@ -118,7 +141,7 @@ class TwoFactor {
 			codes.add(String.join("-", recovery.substring(0, 4), recovery.substring(4, 8), recovery.substring(8, 12),
 					recovery.substring(12)));
 		}
-		return Optional.of(codes);
+		return codes;
 	}
 
 	/** Whether the code is right, and uses it up. */

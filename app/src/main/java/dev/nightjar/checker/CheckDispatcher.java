@@ -25,7 +25,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 /**
  * Claims due monitors and sends a request to check each of them to Kafka, where any
  * checker can take it. A request that cannot be sent is lost, like a check whose instance
- * dies: the monitor is due again after its interval, and the gap shows as unwatched time.
+ * dies: the monitor is due again within minutes, and a gap shows as unwatched time.
  */
 class CheckDispatcher {
 

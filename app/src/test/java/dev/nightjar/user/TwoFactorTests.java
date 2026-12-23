@@ -186,6 +186,26 @@ class TwoFactorTests {
 		assertThat(twoFactor.enabled(user)).isFalse();
 	}
 
+	@Test
+	void replacesTheRecoveryCodesOnlyWithThePassword() throws Exception {
+		var signedIn = user(new UserPrincipal(user, EMAIL, null));
+		mvc.perform(post("/account/two-factor/recovery-codes").with(signedIn).with(xsrf())
+			.param("password", "wrong password")).andExpect(status().isForbidden());
+		login(PASSWORD, recoveryCodes.get(0)).andExpect(status().isNoContent());
+
+		mvc.perform(post("/account/two-factor/recovery-codes").with(signedIn).with(xsrf()).param("password", PASSWORD))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("no longer work")));
+
+		assertThat(twoFactor.recoveryCodesLeft(user)).isEqualTo(10);
+		login(PASSWORD, recoveryCodes.get(1)).andExpect(status().isUnauthorized());
+		List<String> renewed = twoFactor.renewRecoveryCodes(user).orElseThrow();
+		login(PASSWORD, renewed.getFirst()).andExpect(status().isNoContent());
+
+		twoFactor.disable(user);
+		assertThat(twoFactor.renewRecoveryCodes(user)).isEmpty();
+	}
+
 	/** Else a stolen session could finish a setup that the owner left, and lock the owner out. */
 	@Test
 	void doesNotShowTheKeyAgainWithoutThePassword() throws Exception {

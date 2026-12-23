@@ -7,10 +7,11 @@
 	<p class="alert" role="alert" th:if="${twoFactorError}" th:text="${twoFactorError}">The password is wrong</p>
 
 	<div class="notice" role="status" th:if="${recoveryCodes}">
-		<p>It is on. Keep these recovery codes somewhere safe: each signs you in once, should you lose your phone.
+		<p><th:block th:if="${justTurnedOn}">It is on. </th:block>Keep these recovery codes somewhere safe: each signs you in once, should you lose your phone.
 			They are not shown again.</p>
 		<ul class="codes"><li th:each="code : ${recoveryCodes}"><code th:text="${code}">abcd-efgh-ijkl-mnop</code></li></ul>
-		<p>You are signed out everywhere else. API tokens still work: revoke any that you do not know.</p>
+		<p th:unless="${justTurnedOn}">The codes you had before no longer work.</p>
+		<p th:if="${justTurnedOn}">You are signed out everywhere else. API tokens still work: revoke any that you do not know.</p>
 	</div>
 
 	<form method="post" class="form" th:if="${codeExpected}" hx-post="/account/two-factor/confirm" hx-target="#two-factor" hx-swap="outerHTML"
@@ -35,10 +36,17 @@
 		<div><button type="submit" class="primary">Set up</button></div>
 	</form>
 
+	<form method="post" class="form" th:if="${twoFactorEnabled}" hx-post="/account/two-factor/recovery-codes"
+			hx-target="#two-factor" hx-swap="outerHTML" hx-disabled-elt="find button">
+		<p class="muted" th:text="|Recovery codes left: ${recoveryCodesLeft}.|">Recovery codes left: 10.</p>
+		<label>Your password, to make new recovery codes
+			<input type="password" name="password" autocomplete="current-password" required>
+		</label>
+		<div><button type="submit">Make new codes</button></div>
+	</form>
+
 	<form method="post" class="form" th:if="${twoFactorEnabled}" hx-post="/account/two-factor/disable" hx-target="#two-factor"
 			hx-swap="outerHTML" hx-disabled-elt="find button">
-		<p class="muted"><span th:text="|Recovery codes left: ${recoveryCodesLeft}.|">Recovery codes left: 10.</span>
-			For new ones, turn it off and set it up again.</p>
 		<label>Your password, to turn it off
 			<input type="password" name="password" autocomplete="current-password" required>
 		</label>

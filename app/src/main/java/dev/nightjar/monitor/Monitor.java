@@ -28,6 +28,12 @@ class Monitor {
 	/** How soon to check again while the monitor is down, to notice its recovery in time. */
 	static final Duration DOWN_DELAY = Duration.ofMinutes(1);
 
+	/**
+	 * How soon a check that brings no result is made again. A claim schedules the next check
+	 * no later than this; the result then puts it off to the end of the interval.
+	 */
+	static final Duration RETRY_DELAY = Duration.ofMinutes(5);
+
 	/** How many days before a certificate expires its owner is warned, latest last. */
 	static final List<Integer> CERTIFICATE_WARNINGS = List.of(14, 3);
 
@@ -149,6 +155,9 @@ class Monitor {
 	 */
 	List<MonitorEvent> recordCheck(CheckOutcome outcome, Instant now) {
 		List<MonitorEvent> events = new ArrayList<>(2);
+		if (Duration.ofSeconds(intervalSec).compareTo(RETRY_DELAY) > 0) {
+			nextCheckAt = outcome.checkedAt().plusSeconds(intervalSec);
+		}
 		recordStatus(outcome, now).ifPresent(events::add);
 		recordCertificate(outcome).ifPresent(events::add);
 		return events;
@@ -182,7 +191,7 @@ class Monitor {
 	}
 
 	/** Brings the next check forward, never back. */
-	private void checkBy(Instant latest) {
+	void checkBy(Instant latest) {
 		if (nextCheckAt.isAfter(latest)) {
 			nextCheckAt = latest;
 		}

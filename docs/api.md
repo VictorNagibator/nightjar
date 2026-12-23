@@ -1,7 +1,7 @@
 # REST API
 
-Everything the pages do is also available as JSON under `/api/v1`. The API uses the
-same session cookie and CSRF token as the browser; see [Security](security.md#authentication).
+Everything the pages do, except setting up two-factor authentication, is also available
+as JSON under `/api/v1`. The API uses the same session cookie and CSRF token as the browser; see [Security](security.md#authentication).
 Scripts can use an [API token](#api-tokens) instead.
 
 The running application describes the API in OpenAPI 3.1 at `/v3/api-docs` and shows
@@ -18,6 +18,7 @@ the operations still need a session.
 | `POST /api/v1/auth/logout` | Sign out |
 | `GET /api/v1/auth/me` | The signed-in user and their time zone |
 | `PUT /api/v1/auth/me` | Change the account's settings: `timeZone`, such as `Europe/Berlin` |
+| `POST /api/v1/auth/me/password` | Change the password: `currentPassword`, `newPassword`. Ends every session, this one included, and revokes API tokens; session only |
 | `POST /api/v1/auth/me/deletion` | Delete the account and everything in it: `password`; session only. See [Deleting an account](security.md#deleting-an-account) |
 | `GET /api/v1/auth/tokens` | Your API tokens, without the tokens themselves; session only |
 | `POST /api/v1/auth/tokens` | Create an API token: `name`. The response is the only place where the token appears; session only |
@@ -37,6 +38,11 @@ the operations still need a session.
 | `GET /api/v1/maintenance` | Maintenance running and planned, then the latest past |
 | `GET /api/v1/maintenance/{id}` | Read |
 | `DELETE /api/v1/maintenance/{id}` | Call off planned maintenance, or end it now if it is running |
+| `POST /api/v1/status-pages` | Create a [status page](uptime.md#status-pages): `title`, `slug` and optionally `monitors`, a list of `id` and `showUrl` in the order to show |
+| `GET /api/v1/status-pages` | Your status pages with their monitors |
+| `GET /api/v1/status-pages/{id}` | Read |
+| `PUT /api/v1/status-pages/{id}` | Replace the title, address and monitors |
+| `DELETE /api/v1/status-pages/{id}` | Delete; its address stops working |
 | `POST /api/v1/telegram/link` | Create a one-time link that connects a Telegram chat |
 | `GET /api/v1/telegram` | Whether Telegram is connected |
 | `DELETE /api/v1/telegram` | Disconnect Telegram |
@@ -85,7 +91,7 @@ curl -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
   http://localhost:8080/api/v1/monitors
 ```
 
-A token acts as its owner on every endpoint but those of API tokens, until it is
+A token acts as its owner on every endpoint but those of API tokens, the password and account deletion, until it is
 revoked. A request with a token that is unknown or revoked gets 401 with
 `WWW-Authenticate: Bearer error="invalid_token"`. See
 [Security](security.md#api-tokens) for how tokens are kept.

@@ -30,6 +30,10 @@ Liveness and readiness probes are at `/livez` and `/readyz`. Actuator listens on
 own port, 8081 in both applications, which must stay unpublished: Prometheus scrapes
 `/actuator/prometheus` there without credentials.
 
+On `SIGTERM` both finish the checks under way and store or report their results, which
+takes over a minute at worst. Give them 75 seconds before killing them: `docker stop`
+waits only 10 by default (`stop_grace_period` in Compose, `--time` on the command line).
+
 Several instances can share one database: checks, aggregation and rate limits that
 matter (logins, registrations) are coordinated in PostgreSQL.
 

@@ -1,6 +1,6 @@
 # 1. Claim due monitors with FOR UPDATE SKIP LOCKED
 
-- Status: accepted
+- Status: accepted; lost checks are retried sooner since [0006](0006-retry-lost-checks-within-minutes.md)
 - Date: 2026-12-02
 
 ## Context

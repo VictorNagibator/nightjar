@@ -84,9 +84,11 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 
 	/**
 	 * Sets a new password, signs the user out everywhere and revokes their API tokens:
-	 * whoever knew the old password may be signed in, or have made a token.
+	 * whoever knew the old password may be signed in, or have made a token. A reset link
+	 * sent before stops working.
 	 * @return the account's email address
 	 */
+	@Transactional
 	String changePassword(long userId, String password) {
 		String email = jdbc.sql("UPDATE users SET password_hash = ? WHERE id = ? RETURNING email")
 			.params(passwordEncoder.encode(password), userId)
@@ -95,6 +97,9 @@ class UserAccounts implements UserDetailsService, UserTimeZones {
 		// Sessions name their user by the email as stored.
 		jdbc.sql("DELETE FROM spring_session WHERE principal_name = ?").param(email).update();
 		jdbc.sql("DELETE FROM api_tokens WHERE user_id = ?").param(userId).update();
+		jdbc.sql("DELETE FROM email_tokens WHERE user_id = ? AND purpose = ?")
+			.params(userId, EmailTokens.Purpose.RESET.name())
+			.update();
 		return email;
 	}
 

@@ -154,6 +154,17 @@ const webhook = (event) => poll(`the webhook ${event}`, 60, async () => {
 		.findLast((body) => event === 'test' || body.monitor.url === site);
 });
 
+/** The code that an authenticator app shows for the key (RFC 6238). */
+const totp = (key) => {
+	const bits = [...key.replace(/\s/g, '')]
+		.map((char) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5, '0')).join('');
+	const secret = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+	const step = Buffer.alloc(8);
+	step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+	const hash = createHmac('sha1', secret).update(step).digest();
+	return String((hash.readUInt32BE(hash.at(-1) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+};
+
 const breakSite = (up) => fetch(`${target}/control?up=${up}`, { method: 'POST' });
 
 /** Reloads the monitor's page until its status is the given one. */
@@ -468,6 +479,49 @@ await stage('reset the password', ['sign in'], async () => {
 	user.password = 'another long passphrase';
 	await signIn(page);
 	await page.waitForURL(`${base}/`);
+});
+
+await stage('change the password', ['reset the password'], async () => {
+	const change = async (current, next) => {
+		await page.getByLabel('Current password').fill(current);
+		await page.getByLabel('New password').fill(next);
+		await button('Change password').click();
+	};
+	await page.goto('/account');
+	await change('not the password', 'a third long passphrase');
+	await expect(page.getByRole('alert')).toContainText('The password is wrong');
+	await change(user.password, 'a third long passphrase');
+	await page.waitForURL('**/login?reset');
+	user.password = 'a third long passphrase';
+	await signIn(page);
+	await page.waitForURL(`${base}/`);
+});
+
+await stage('two-factor authentication and new recovery codes', ['sign in'], async () => {
+	await page.goto('/account');
+	const section = page.locator('#two-factor');
+	await section.getByLabel('Your password, to set it up').fill(user.password);
+	await button('Set up', section).click();
+	const key = await section.locator('p', { hasText: 'Key:' }).locator('code').textContent();
+	await section.getByLabel('Code from the app').fill(totp(key));
+	await button('Turn on', section).click();
+	const codes = section.locator('.codes code');
+	await expect(codes).toHaveCount(10);
+	const first = await codes.first().textContent();
+
+	const renew = section.getByLabel('Your password, to make new recovery codes');
+	await renew.fill('not the password');
+	await button('Make new codes', section).click();
+	await expect(section.getByRole('alert')).toContainText('The password is wrong');
+	await renew.fill(user.password);
+	await button('Make new codes', section).click();
+	await expect(section.getByRole('status')).toContainText('no longer work');
+	await expect(codes).toHaveCount(10);
+	expect(await codes.allTextContents()).not.toContain(first);
+
+	await section.getByLabel('Your password, to turn it off').fill(user.password);
+	await button('Turn off', section).click();
+	await expect(button('Set up', section)).toBeVisible();
 });
 
 await stage('delete and sign out', ['add a monitor', 'publish a status page'], async () => {

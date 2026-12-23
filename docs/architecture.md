@@ -55,8 +55,10 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
   stay in order. A checker takes a request when it has a free slot. Requests older
   than `nightjar.checks.queue-timeout` (30 seconds) are skipped: the monitor will be
   due again soon, and checking a backlog late would only show stale results.
-- Delivery is at most once, like a check whose instance dies: a lost request leaves a
-  gap that shows as unwatched time, never a made-up outage. A report delivered twice
+- Delivery is at most once, like a check whose instance dies. A monitor whose check
+  brought no result is checked again after its interval, or five minutes if that is longer
+  ([ADR 6](decisions/0006-retry-lost-checks-within-minutes.md)); a gap shows as unwatched
+  time, never as a made-up outage. A report delivered twice
   is stored once. A report that cannot be stored, such as while the database restarts,
   is retried at growing intervals for up to 15 minutes, holding up the reports of its
   partition, and then skipped.
@@ -68,6 +70,8 @@ most tests ([ADR 4](decisions/0004-kafka-is-optional.md)).
   case-sensitively. The status is checked first; a body without the expected text
   fails the check with `TEXT_MISSING`, one with the forbidden text with `TEXT_FOUND`.
   Only GET monitors can check texts, as a HEAD response has no body.
+- Requests name themselves `Nightjar (+https://github.com/VictorNagibator/nightjar)` in
+  `User-Agent`, for the owners of sites to recognise and allow.
 - An address may hold characters outside ASCII, such as `https://пример.рф/цены`. It is
   kept and shown as typed, and requested as a browser does: the host as Punycode, the
   rest percent-encoded. A host with one of the few characters that Java would turn into
